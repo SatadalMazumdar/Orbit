@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package auth
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"strings"
+)
+
+// AllPerms lists every permission in display order (PROTOCOL 19.5).
+var AllPerms = []string{PermPower, PermMedia, PermRing, PermWake, PermNotify, PermClipboard, PermFiles, PermTelephony,
+	PermLocation, PermScenes, PermRelay, PermScreenView, PermScreenControl, PermCommands, PermBridge,
+	PermMic, PermListen}
+
+// askFirst are the permissions every trust level but "ask" still asks for by default (screen, saved commands with
+// output, the port bridge, PROTOCOL 28; a phone's mic and listening to this PC, PROTOCOL 29); "Always allow" on the
+// prompt sets them to allow without leaving the level.
+func askFirst(p string) bool {
+	return p == PermScreenView || p == PermScreenControl || p == PermCommands || p == PermBridge || p == PermMic ||
+		p == PermListen
+}
+
+// KnownPerm reports whether p is a permission name.
+func KnownPerm(p string) bool {
+	for _, x := range AllPerms {
+		if x == p {
+			return true
+		}
+	}
+	return false
+}
+
+// Valid reports whether d is allow, ask or deny.
+func (d Decision) Valid() bool { return d == Allow || d == Ask || d == Deny }
+
+// IsPC reports whether a device kind is an Orbit agent (a PC), as opposed to a phone, tablet or watch.
+func IsPC(kind string) bool { return kind == "pc" || kind == "laptop" || kind == "server" }
+
+// DefaultPerms are the permissions a newly paired device gets: phones allow everything except screen, commands
+// and bridge (ask) and relay (deny); PCs allow everything except those (ask).
+func DefaultPerms(kind string) map[string]Decision {
+	m := make(map[string]Decision, len(AllPerms))
+	for _, p := range AllPerms {
+		m[p] = Allow
+	}
+	for _, p := range AllPerms {
+		if askFirst(p) {
+			m[p] = Ask
+		}
+	}
+	if !IsPC(kind) {
+		m[PermRelay] = Deny
+	}
+	return m
+}
+
+// FillPerms completes perms with the defaults for kind (permissions added in later versions) and drops unknown
+// names or values.
+func FillPerms(perms map[string]Decision, kind string) map[string]Decision {
+	out := DefaultPerms(kind)
+	for p, d := range perms {
+		if KnownPerm(p) && d.Valid() {
+			out[p] = d
+		}
+	}
+	return out
+}
+
+// Trust levels (docs/V3-API.md 6): one word for a whole permission table. TrustCustom is a table that matches
+// no level (edited per permission); it is shown, never set.
+const (
+	TrustFull    = "full"
+	TrustControl = "control"
+	TrustAsk     = "ask"
+	TrustCustom  = "custom"
+)
+
+// TrustLevels are the levels a device can be set to, most trusted first.
+var TrustLevels = []string{TrustFull, TrustControl, TrustAsk}
+
+// controlDenied are what "control" takes away: anything that reads or writes data on this PC.
+var controlDenied = []string{PermClipboard, PermFiles, PermNotify, PermTelephony, PermLocation}
+
+// TrustPerms is the permission table of level for a device of kind; nil for an unknown level. full = the
+// defaults (screen asks; relay stays denied for phones, where it means nothing); control = full minus
+// controlDenied; ask = every permission asks.
+func TrustPerms(level, kind string) map[string]Decision {
+	m := DefaultPerms(kind)
+	switch level {
+	case TrustFull:
+	case TrustControl:
+		for _, p := range controlDenied {
+			m[p] = Deny
+		}
+	case TrustAsk:
+		for p := range m {
+			m[p] = Ask
+		}
+	default:
+		return nil
+	}
+	return m
+}
+
+// TrustOf names the level perms matches, or TrustCustom. Screen view/control may be "allow" in full and control
+// too: "Always allow" on the consent prompt sets them without leaving the level.
+func TrustOf(perms map[string]Decision, kind string) string {
+	for _, level := range TrustLevels {
+		want := TrustPerms(level, kind)
+		match := true
+		for _, p := range AllPerms {
+			got := perms[p]
+			if got == "" {
+				got = want[p]
+			}
+			if got != want[p] && !(askFirst(p) && level != TrustAsk && got == Allow) {
+				match = false
+				break
+			}
+		}
+		if match {
+			return level
+		}
+	}
+	return TrustCustom
+}
+
+// NewToken returns 32 random bytes, base64url without padding (device tokens, session cookies, launch tokens).
+func NewToken() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// HashToken is the hex SHA-256 of a token; only hashes of incoming tokens are stored.
+func HashToken(tok string) string {
+	h := sha256.Sum256([]byte(tok))
+	return hex.EncodeToString(h[:])
+}
+
+// CodeAlphabet is Crockford base32 (no I, L, O, U).
+const CodeAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+// CodeLen is the length of a pairing code.
+const CodeLen = 8
+
+// NewCode returns a fresh pairing code of CodeLen Crockford base32 characters.
+func NewCode() string {
+	b := make([]byte, CodeLen)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	for i := range b {
+		b[i] = CodeAlphabet[b[i]&31] // 256 % 32 == 0: no modulo bias
+	}
+	return string(b)
+}
+
+// NormalizeCode uppercases a typed code, drops spaces and dashes and maps the Crockford look-alikes
+// (O → 0, I and L → 1).
+func NormalizeCode(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToUpper(s) {
+		switch r {
+		case ' ', '-', '\t':
+			continue
+		case 'O':
+			r = '0'
+		case 'I', 'L':
+			r = '1'
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}

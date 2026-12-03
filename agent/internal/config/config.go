@@ -1,0 +1,1102 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Package config is the agent config file (PROTOCOL section 5): JSON, atomic writes, mutex guarded.
+package config
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+
+	"orbit/internal/adb"
+	"orbit/internal/auth"
+	"orbit/internal/model"
+	"orbit/internal/platform"
+)
+
+type Config struct {
+	ID             string              `json:"id"`
+	Name           string              `json:"name"`
+	Kind           string              `json:"kind"`
+	Port           int                 `json:"port"`
+	Autostart      bool                `json:"autostart"`
+	Overrides      map[string]Override `json:"overrides"`
+	Manual         []Manual            `json:"manual"`
+	Commands       []Command           `json:"commands"`
+	Tailscale      string              `json:"tailscale"`
+	Notify         bool                `json:"notify"`        // toast phone notifications (default true)
+	Location       bool                `json:"location"`      // laptops: report Windows location (default true)
+	ClipboardSync  bool                `json:"clipboardSync"` // automatic clipboard sync (default true)
+	Screen         bool                `json:"screen"`        // others may view and control this screen (default true)
+	Lock           Lock                `json:"lock"`          // dashboard app lock
+	Scenes         []model.Scene       `json:"scenes"`        // this agent's scenes (PROTOCOL 16)
+	ChargeLimit    int                 `json:"chargeLimit"`   // laptops: toast "Unplug" at this level; 0 = off, else 50–100
+	WalkAwayLock   WalkAway            `json:"walkAwayLock"`
+	TrustTags      []string            `json:"trustTags,omitempty"` // Tailscale tags whose nodes may connect (PROTOCOL 19.1)
+	LAN            LAN                 `json:"lan"`                 // home network transport (PROTOCOL 20.1)
+	Bluetooth      Bluetooth           `json:"bluetooth"`           // Bluetooth RFCOMM transport (PROTOCOL 20.2)
+	Devices        []Device            `json:"devices"`             // paired devices (PROTOCOL 19.2)
+	Labs           Labs                `json:"labs"`                // experimental features (docs/V3-API.md 5)
+	Modules        Modules             `json:"modules"`             // optional modules (docs/V3-API.md 5)
+	LANAuto        bool                `json:"lanAuto"`             // home network transport on by itself while there is no Tailscale (default true)
+	LeftHomeNotice bool                `json:"leftHomeNotice"`      // notify when one phone leaves home while this PC is on a trusted home network (PROTOCOL 26.5)
+	Island         Island              `json:"island"`              // media island (docs/SYNC.md 1, 2)
+	HomeShortcuts  []HomeShortcut      `json:"homeShortcuts"`       // the dashboard's Home shortcuts, for the island (SYNC 2b)
+	Leave          LeavePrefs          `json:"leave"`               // leave prep: checklist before leaving (server/leave.go)
+	Sync           Sync                `json:"sync"`                // cross-device media / Do Not Disturb sync (docs/SYNC.md 1, 3)
+	AdbPath        string              `json:"adbPath,omitempty"`   // the user's adb, when it isn't found by itself (PROTOCOL 24)
+	Adb            map[string]string   `json:"adb,omitempty"`       // phone device id → its Wireless debugging endpoint "host:port" (PROTOCOL 24)
+	// --- focus (PROTOCOL 25.3) ---
+	Focus FocusPrefs `json:"focus"` // what still reaches this PC during focus
+	// --- end PROTOCOL 25.3 ---
+	Popups Popups `json:"popups"` // which phone notifications also pop up as system notifications (PROTOCOL 33)
+	Theme  Theme  `json:"theme"`  // dashboard and island look (PROTOCOL 34)
+	// --- clipboard history, codes on the island (PROTOCOL 27); false = on ---
+	ClipHistoryOff bool `json:"clipHistoryOff,omitempty"` // "Clipboard history" off
+	OtpIslandOff   bool `json:"otpIslandOff,omitempty"`   // "Show codes on the island" off
+	ClipImagesOff  bool `json:"clipImagesOff,omitempty"`  // images in clipboard sync and history off (PROTOCOL 41)
+	// --- end PROTOCOL 27 ---
+	// --- smart triggers (PROTOCOL 26) ---
+	Rules []Rule `json:"rules"` // this PC's rules (rules.go), at most MaxRules
+	// --- end PROTOCOL 26 ---
+	// --- developer flow (PROTOCOL 28) ---
+	Bridge         Bridge `json:"bridge"`                   // localhost ports other PCs may open (devflow.go)
+	WatchDownloads bool   `json:"watchDownloads,omitempty"` // tell phones when a long download finishes (default off)
+	// --- end PROTOCOL 28 ---
+	// --- Home Assistant (MQTT) bridge (PROTOCOL 30) ---
+	MQTT MQTT `json:"mqtt"` // off by default (mqtt.go)
+	// --- end PROTOCOL 30 ---
+	Screenshots Screenshots `json:"screenshots"`         // screenshots from phones (PROTOCOL 29, screenshots.go)
+	PCShots     PCShots     `json:"pcShots"`             // this PC's screenshots to phones and PCs (PROTOCOL 31, pcshots.go)
+	AgentLink   *AgentLink  `json:"agentLink,omitempty"` // Orbit's own MCP server, allowed to use this Orbit (docs/PROTOCOL.md 40); never sent anywhere
+	// RemoteAgents are the machines whose AI agents reach the user through this PC (PROTOCOL 46); never sent anywhere.
+	RemoteAgents []RemoteAgent `json:"remoteAgents,omitempty"`
+	Vault        Vault         `json:"vault"`                 // Orbit Notes (docs/NOTES.md)
+	AgentCalls   AgentCalls    `json:"agentCalls"`            // AI agents escalating an unanswered question into a call (docs/NOTES.md 6)
+	Agents       AgentPrefs    `json:"agents,omitzero"`       // when AI agents stay quiet, and which ones always do (docs/NOTES.md 6)
+	MeetingWake  *MeetingWake  `json:"meetingWake,omitempty"` // wake me before meetings (PROTOCOL 39); nil = the defaults
+}
+
+// AgentCalls: what AI agents may do to reach the user by phone (docs/NOTES.md 6). Calls are on by default and ring
+// as priority calls (through Silent / DND / Focus); the bypass ("alarm") mode is opt-in.
+type AgentCalls struct {
+	Off         bool `json:"off,omitempty"`         // no calls at all
+	PriorityOff bool `json:"priorityOff,omitempty"` // calls ring as normal calls, never through Silent / DND / Focus
+	// Bypass ("alarm mode"): every agent call is an alarm (rings through Silent / DND / Focus) and an agent may call
+	// again every couple of minutes while the user doesn't respond.
+	Bypass bool `json:"bypass,omitempty"`
+}
+
+// AgentPrefs: when AI agents may show things, and which never do (docs/NOTES.md 6). While quiet or muted an agent's
+// messages are only kept in the Agent inbox.
+type AgentPrefs struct {
+	Quiet  Quiet    `json:"quiet,omitzero"`
+	Muted  []string `json:"muted,omitempty"` // agent names (as shown), compared case-insensitively
+	Gaming Gaming   `json:"gaming,omitzero"` // gaming mode: only priority calls get through
+	// FullPage: alerts and calls also open the dashboard over everything. Off (the default), they stay on the island
+	// card and the notification; the page opens from Open.
+	FullPage bool `json:"fullPage,omitempty"`
+	// QuietPriorityOff: priority calls don't break through the quiet hours, a pause or gaming mode either.
+	QuietPriorityOff bool `json:"quietPriorityOff,omitempty"`
+	// Questions: who asks the user the questions of AI agents. "" (auto): Forge when it is installed on this
+	// computer, else Orbit; QuestionsOrbit: always Orbit (`Orbit mcp` reads it, docs/PROTOCOL.md 40).
+	Questions string `json:"questions,omitempty"`
+}
+
+// QuestionsOrbit is AgentPrefs.Questions "always Orbit".
+const QuestionsOrbit = "orbit"
+
+// AgentLink is Orbit's own MCP server (`Orbit mcp`) allowed to use this Orbit (docs/PROTOCOL.md 40): the user
+// allowed it once; Revoke in Settings removes it.
+type AgentLink struct {
+	Token   string    `json:"token"` // SHA-256 hex of the token `Orbit mcp` keeps in <ConfigDir>/mcp.json
+	AddedAt time.Time `json:"addedAt"`
+}
+
+// migrateAgentLink keeps the connection of `Orbit mcp` from a config written while it was an extension (4.2–4.7:
+// "extensions" [{id: "orbit-mcp", kind: "service", token: <SHA-256>, enabled}]), so agents don't have to be
+// allowed again. Every other extension is dropped with the key (removedKeys).
+func migrateAgentLink(raw map[string]json.RawMessage, c *Config) {
+	v, ok := raw["extensions"]
+	if !ok || c.AgentLink != nil {
+		return
+	}
+	var list []struct {
+		ID      string    `json:"id"`
+		Kind    string    `json:"kind"`
+		Enabled bool      `json:"enabled"`
+		Token   string    `json:"token"`
+		AddedAt time.Time `json:"addedAt"`
+	}
+	if json.Unmarshal(v, &list) != nil {
+		return
+	}
+	for _, e := range list {
+		if e.ID == "orbit-mcp" && e.Kind == "service" && e.Enabled && len(e.Token) == 64 {
+			c.AgentLink = &AgentLink{Token: e.Token, AddedAt: e.AddedAt}
+		}
+	}
+}
+
+// Gaming is gaming mode (docs/NOTES.md 6): agents stay quiet (their messages wait in the inbox) and only a priority
+// call rings the phones. On by hand until a time, or by itself while a full-screen game runs (Windows).
+type Gaming struct {
+	Auto  bool       `json:"auto,omitempty"`  // on while a full-screen game or app has the screen
+	Until *time.Time `json:"until,omitempty"` // switched on by hand until then (a past time = off)
+}
+
+// MaxGaming is the longest gaming mode switched on by hand.
+const MaxGaming = 12 * time.Hour
+
+// On: gaming mode switched on by hand and running.
+func (g Gaming) On(now time.Time) bool { return g.Until != nil && now.Before(*g.Until) }
+
+// Limits of AgentPrefs.Muted.
+const (
+	MaxMutedAgents  = 32
+	MaxMutedNameLen = 64 // characters
+)
+
+// IsMuted: name is one of the muted agents ("" never is).
+func (a AgentPrefs) IsMuted(name string) bool {
+	return name != "" && slices.ContainsFunc(a.Muted, func(m string) bool { return strings.EqualFold(m, name) })
+}
+
+// Vault is Orbit Notes' settings (docs/NOTES.md 1, 4).
+type Vault struct {
+	Dir     string `json:"dir,omitempty"`     // the vault folder; "" = Documents/Orbit Vault
+	SyncOff bool   `json:"syncOff,omitempty"` // don't sync with paired PCs (default: sync)
+}
+
+// MaxAdbPhones caps the remembered Wireless debugging endpoints.
+const MaxAdbPhones = 32
+
+// Island is the media island's settings (docs/SYNC.md 1). The island window reads them; the dashboard and the
+// island's own menu change them (Store.Update, or the helpers SnoozeIsland / SetIslandPos / HideIslandFor).
+type Island struct {
+	Media          bool       `json:"media"`          // show the media island at all (default true)
+	ThisPC         bool       `json:"thisPc"`         // also for this PC's own media (default true)
+	SnoozeUntil    *time.Time `json:"snoozeUntil"`    // hidden until then; nil = not snoozed
+	SnoozedDevices []string   `json:"snoozedDevices"` // never show for these device ids ("Don't show for <device>")
+	Pos            *IslandPos `json:"pos"`            // last drop position; nil = primary monitor, top-centre
+	HideAfter      int        `json:"hideAfter"`      // seconds a new song shows before tucking away; 0 = keep showing (default 10)
+	CallHideAfter  int        `json:"callHideAfter"`  // seconds the call island stays open; 0 = until the call ends (default)
+	Bar            bool       `json:"bar"`            // the small bar while tucked away (default true; Windows 4.9+: false)
+	Reveal         bool       `json:"reveal"`         // the mouse at the screen edge opens it (default true)
+	PopUp          bool       `json:"popUp"`          // opens by itself on a new song (default true; Windows 4.9+: false)
+	Shortcuts      bool       `json:"shortcuts"`      // Home's shortcuts as a row on the island (default true)
+	Opening        string     `json:"opening"`        // the Mac Island's opening style (Openings; default "swell")
+	Side           string     `json:"side"`           // where on the top edge the Mac Island sits (Sides; default "center")
+	Width          string     `json:"width"`          // how wide the open island is (Widths; default "normal")
+	InShare        bool       `json:"inShare"`        // both islands show in screen shares and recordings (default off: hidden)
+	// --- meeting reminders (PROTOCOL 25.1) ---
+	Meetings    *bool `json:"meetings,omitempty"`    // a card before meetings from the phones' calendars; nil = on
+	MeetingLead int   `json:"meetingLead,omitempty"` // minutes before (1–15); 0 = 5
+	// --- end PROTOCOL 25.1 ---
+	Deliveries    *bool  `json:"deliveries,omitempty"`    // a live card while an order from the phone is on its way (PROTOCOL 38); nil = on
+	DeliveryStyle string `json:"deliveryStyle,omitempty"` // how it looks: "bar" | "steps" | "wide"; "" = wide
+	TimerPill     *bool  `json:"timerPill,omitempty"`     // a small pill with the time left stays while a timer runs or focus is on (docs/SYNC.md 2d); nil = on
+	// --- the island's look (docs/SYNC.md 2a, 2e; Windows) ---
+	Layout         string `json:"layout,omitempty"`         // minimal | compact | classic (Layouts); "" = minimal
+	BatteryRing    *bool  `json:"batteryRing,omitempty"`    // one ring with every device's battery; nil = on (false = off wherever it shows)
+	BatteryRingAt  string `json:"batteryRingAt,omitempty"`  // where it shows: "island" | "taskbar" (RingPlaces); "" = taskbar
+	FloatShortcuts *bool  `json:"floatShortcuts,omitempty"` // the shortcuts float in their own pill left of the open island; nil = on
+}
+
+// IslandPos is where the pill's centre was dropped: a monitor device name (e.g. `\\.\DISPLAY2`) and the
+// position as a fraction (0..1) of that monitor's work area.
+type IslandPos struct {
+	Monitor string  `json:"monitor"`
+	X       float64 `json:"x"`
+	Y       float64 `json:"y"`
+}
+
+// Snoozed reports whether the island is snoozed at now.
+func (i Island) Snoozed(now time.Time) bool {
+	return i.SnoozeUntil != nil && now.Before(*i.SnoozeUntil)
+}
+
+// HiddenFor reports whether the user chose "Don't show for <device>" for that device id.
+func (i Island) HiddenFor(id string) bool { return slices.Contains(i.SnoozedDevices, id) }
+
+// Sync holds the two cross-device sync flags (docs/SYNC.md 1, 3), both off by default. At is when they last
+// changed (here or by a sync_settings message), so the newest change wins across devices.
+type Sync struct {
+	Media bool      `json:"media"` // start playing anywhere, everything else pauses
+	DND   bool      `json:"dnd"`   // Do Not Disturb follows across devices
+	At    time.Time `json:"at,omitzero"`
+}
+
+// Limits of the island settings.
+const (
+	MaxSnoozedDevices = 64
+	DefaultHideAfter  = 10 // island.hideAfter
+	MaxHideAfter      = 60 // island.hideAfter / callHideAfter
+	MinHideAfter      = 3
+	MinCallHideAfter  = 5
+	maxDeviceIDLen    = 128
+	maxMonitorLen     = 64
+)
+
+// Openings are the Mac Island's opening styles (island.opening, docs/SYNC.md 2a); DefaultOpening is the one a
+// missing or unknown value means. The island defines both (platform.Openings).
+var Openings = platform.Openings
+
+const DefaultOpening = platform.DefaultOpening
+
+// ValidOpening: name is one of Openings.
+func ValidOpening(name string) bool { return slices.Contains(Openings, name) }
+
+// Widths are how wide the open island can be (island.width); DefaultWidth is the one a missing or unknown value
+// means. The island defines both (platform.IslandWidths).
+var Widths = platform.IslandWidths
+
+const DefaultWidth = platform.DefaultIslandWidth
+
+// ValidWidth: name is one of Widths.
+func ValidWidth(name string) bool { return slices.Contains(Widths, name) }
+
+// Sides are where on the top edge the Mac Island can sit (island.side, docs/SYNC.md 2a): center, left or right;
+// DefaultSide is the one a missing or unknown value means. The island defines both (platform.Sides).
+var Sides = platform.Sides
+
+const DefaultSide = platform.DefaultSide
+
+// ValidSide: name is one of Sides.
+func ValidSide(name string) bool { return slices.Contains(Sides, name) }
+
+// IslandForever is "until I turn it back on": a snooze that far in the future.
+var IslandForever = time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// Labs are experimental features, all off by default and never turned on by a migration.
+type Labs struct {
+	Screen  bool `json:"screen"`  // screen view/control: routes answer 404 and no device lists the "screen" cap while off
+	IOSPush bool `json:"iosPush"` // AI agents' questions and calls reach iPhones through their push relay (PROTOCOL 44)
+}
+
+// Modules are the optional parts of Orbit: off = hidden from UIs and their routes answer 403 "module off".
+type Modules struct {
+	Calls         bool `json:"calls"`         // calls, SMS reply, contacts
+	Notifications bool `json:"notifications"` // mirrored phone notifications (and SMS threads in them)
+	Remote        bool `json:"remote"`        // trackpad + keyboard
+}
+
+// On reports whether module name ("calls", "notifications", "remote") is on; unknown names are off.
+func (m Modules) On(name string) bool {
+	switch name {
+	case "calls":
+		return m.Calls
+	case "notifications":
+		return m.Notifications
+	case "remote":
+		return m.Remote
+	}
+	return false
+}
+
+// migrateModules decides the modules of a config written before they existed (no "modules" key): a module whose
+// feature was in use turns on (calls and notifications came with every paired phone; remote was always there),
+// so an upgrade hides nothing that worked. A fresh install keeps the defaults (only remote on).
+func migrateModules(raw map[string]json.RawMessage, c *Config) (migrated bool) {
+	if _, ok := raw["modules"]; ok {
+		return false
+	}
+	phone := slices.ContainsFunc(c.Devices, func(d Device) bool { return !d.Agent() })
+	callReady := true // v2's "get calls ready" switch (default on): off meant calls weren't wanted on this PC
+	if v, ok := raw["callReady"]; ok {
+		json.Unmarshal(v, &callReady)
+	}
+	c.Modules = Modules{Calls: phone && callReady, Notifications: phone && c.Notify, Remote: true}
+	return true
+}
+
+// LAN serves the API over TLS on the home network while the PC is on a trusted network (PROTOCOL 20.1).
+type LAN struct {
+	Enabled    bool     `json:"enabled"`
+	Port       int      `json:"port"`
+	Networks   []string `json:"networks"`   // trusted Wi-Fi names; "Ethernet" = any wired network
+	AnyNetwork bool     `json:"anyNetwork"` // every network, public Wi-Fi included (not recommended)
+	// Full: "Everything on the home network" (PROTOCOL 20.8, optional): the transport runs on trusted networks even
+	// while this PC has Tailscale, and paired devices coming in over it get every "ask" permission as allow.
+	Full bool `json:"full,omitempty"`
+	// Allowed: the user let Orbit through the Windows firewall for it (the dashboard's "Allow Orbit on your home
+	// network?"). lanAuto never raises that UAC prompt by itself; switching the transport on (Enabled) does.
+	Allowed bool `json:"allowed,omitempty"`
+}
+
+// Bluetooth serves the API over RFCOMM to bonded devices (PROTOCOL 20.2). On by default (v2.7); UserSet records
+// that the choice was made in the dashboard (or by hand), so a later version never flips it.
+type Bluetooth struct {
+	Enabled bool `json:"enabled"`
+	UserSet bool `json:"userSet"`
+	// Notice: the v2.7 migration turned an old {"enabled": false} on, so the dashboard shows a one-time notice
+	// (with "Turn off") until the user answers it; any PUT of "bluetooth" clears it.
+	Notice bool `json:"notice,omitempty"`
+}
+
+// migrateBluetooth turns the Bluetooth transport on for configs written before it was on by default: no
+// "bluetooth" key at all, or one without "userSet" (versions 2.2–2.6 always wrote {"enabled": false} as the
+// default, so their false is indistinguishable from "never touched"). A config with "userSet" keeps its choice.
+// When it actually flips false to on, Notice asks the dashboard to say so once. It reports whether the file
+// must be rewritten (which stores "userSet", so this runs once per config).
+func migrateBluetooth(raw map[string]json.RawMessage, b *Bluetooth) (migrated bool) {
+	if v, ok := raw["bluetooth"]; ok {
+		var keys map[string]json.RawMessage
+		if json.Unmarshal(v, &keys) == nil {
+			if _, set := keys["userSet"]; set {
+				return false
+			}
+		}
+	}
+	b.Notice = b.Notice || !b.Enabled && raw["bluetooth"] != nil
+	b.Enabled = true
+	return true
+}
+
+// migrateRingTaskbar moves the battery ring into the taskbar for configs written before 4.9 (no
+// "island.batteryRingAt"), and on Windows also turns off the tucked-away bar and the pop-up on new songs, as for a new
+// install (quietIsland): the island stops keeping something on screen. Storing batteryRingAt makes it run once; the
+// user can turn the bar and the pop-up back on in Settings. It reports whether the file must be rewritten.
+func migrateRingTaskbar(raw map[string]json.RawMessage, c *Config) (migrated bool) {
+	var isl map[string]json.RawMessage
+	if v, ok := raw["island"]; ok && json.Unmarshal(v, &isl) == nil {
+		if _, set := isl["batteryRingAt"]; set {
+			return false
+		}
+	}
+	c.Island.BatteryRingAt = RingTaskbar
+	if quietIsland {
+		c.Island.Bar, c.Island.PopUp = false, false
+	}
+	return true
+}
+
+// DefaultLANPort is the home network TLS (and UDP discovery) port.
+const DefaultLANPort = 17801
+
+// MaxLANNetworks caps the trusted network list.
+const MaxLANNetworks = 16
+
+// MaxDevices is the most paired devices an agent keeps (PROTOCOL 19.6).
+const MaxDevices = 32
+
+// Device is a paired device (PROTOCOL 19.2). TokenHash is the SHA-256 of the token it sends us; OutToken is
+// the token we send it (agents only), DPAPI-encrypted and base64 encoded. Neither ever leaves config.json.
+type Device struct {
+	ID        string                   `json:"id"`
+	Name      string                   `json:"name"`
+	Kind      string                   `json:"kind"`
+	OS        string                   `json:"os,omitempty"`
+	NodeID    string                   `json:"nodeId"`
+	TokenHash string                   `json:"tokenHash"`
+	OutToken  string                   `json:"outToken,omitempty"`
+	Perms     map[string]auth.Decision `json:"perms"`
+	PairedAt  time.Time                `json:"pairedAt"`
+	Host      string                   `json:"host,omitempty"`   // last Tailscale IP it was seen at
+	Port      int                      `json:"port,omitempty"`   // agents: their API port
+	BtAddr    string                   `json:"btAddr,omitempty"` // phones: Bluetooth address, learnt from its authenticated RFCOMM requests
+	Push      *PushTarget              `json:"push,omitempty"`   // iPhones: where their push relay reaches them (PROTOCOL 44)
+}
+
+// PushTarget is how this PC reaches a paired iPhone through its push relay (PROTOCOL 44.6). The phone sends it
+// with PUT /api/push; the PC never learns the phone's APNs token.
+type PushTarget struct {
+	Relay   string    `json:"relay"` // https:// URL of the relay the phone registered with
+	To      string    `json:"to"`    // the pair's relay address (derived from Key)
+	Key     string    `json:"key"`   // the pair's Ed25519 seed, protected like OutToken; never shown by the API
+	Box     string    `json:"box"`   // the phone's X25519 public key (base64url) pushes are sealed to
+	Updated time.Time `json:"updated"`
+}
+
+// Agent reports whether the device is another Orbit agent (a PC), as opposed to a phone.
+func (d Device) Agent() bool { return auth.IsPC(d.Kind) }
+
+// Device returns the paired device with that id.
+func (c Config) Device(id string) (Device, bool) {
+	for _, d := range c.Devices {
+		if d.ID == id {
+			return d, true
+		}
+	}
+	return Device{}, false
+}
+
+// WalkAway locks this PC when the Bluetooth device named BtName (paired here) has been disconnected for
+// GraceSec after being connected.
+type WalkAway struct {
+	Enabled  bool   `json:"enabled"`
+	BtName   string `json:"btName"`
+	GraceSec int    `json:"graceSec"`
+}
+
+// Grace is GraceSec as a duration, defaulting to 60 s.
+func (w WalkAway) Grace() time.Duration {
+	if w.GraceSec <= 0 {
+		return DefaultGraceSec * time.Second
+	}
+	return time.Duration(w.GraceSec) * time.Second
+}
+
+const (
+	DefaultGraceSec = 60
+	MinGraceSec     = 10
+	MaxGraceSec     = 3600
+	MinChargeLimit  = 50
+)
+
+// Lock modes of the dashboard (PROTOCOL 15).
+const (
+	LockOff   = "off"
+	LockPIN   = "pin"
+	LockHello = "hello" // Windows Hello, falls back to the PIN
+)
+
+// Lock: PinHash is "pbkdf2-sha256$<iter>$<salt b64>$<hash b64>"; empty in API responses.
+type Lock struct {
+	Mode    string `json:"mode"`
+	PinHash string `json:"pinHash,omitempty"`
+}
+
+// Locked reports whether the dashboard needs a PIN or Windows Hello before it gets the key.
+func (c Config) Locked() bool { return c.Lock.Mode == LockPIN || c.Lock.Mode == LockHello }
+
+// quietIsland: the Windows island keeps nothing on screen by default (4.9): no tucked-away bar, no pop-up on a new
+// song — the battery ring is in the taskbar, and the island comes out for questions, calls, timers, meetings and
+// deliveries. The Mac keeps its defaults (it has no bar). A variable for tests.
+var quietIsland = runtime.GOOS == "windows"
+
+// defaults are the values of keys missing from config.json; unmarshalling over them keeps them.
+func defaults() Config {
+	return Config{Notify: true, Location: true, ClipboardSync: true, Screen: true, Lock: Lock{Mode: LockOff},
+		WalkAwayLock: WalkAway{GraceSec: DefaultGraceSec}, LAN: LAN{Port: DefaultLANPort},
+		Bluetooth: Bluetooth{Enabled: true}, Modules: Modules{Remote: true}, LANAuto: true,
+		Island: Island{Media: true, ThisPC: true, HideAfter: DefaultHideAfter, Bar: !quietIsland, Reveal: true, PopUp: !quietIsland,
+			Shortcuts: true, Opening: DefaultOpening, Side: DefaultSide, Width: DefaultWidth, BatteryRingAt: RingTaskbar}}
+}
+
+// islandUnset: an in-memory config built without island settings at all (Memory starts it with the defaults).
+func islandUnset(i Island) bool {
+	return !i.Media && !i.ThisPC && i.SnoozeUntil == nil && len(i.SnoozedDevices) == 0 && i.Pos == nil &&
+		i.HideAfter == 0 && i.CallHideAfter == 0 && !i.Bar && !i.Reveal && !i.PopUp && !i.Shortcuts && i.Opening == "" &&
+		i.Side == "" && i.Width == "" && !i.InShare
+}
+
+// HomeShortcut is one of the dashboard's Home shortcuts as the island shows and runs it (docs/SYNC.md 2b). ID is
+// the dashboard's: find | lockall | clip | scene:<id> | act:<device>:<action> | screen:<device> | app:<device>:<app>.
+type HomeShortcut struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Icon  string `json:"icon"`
+	Sub   string `json:"sub,omitempty"`  // e.g. the device's name
+	Hold  bool   `json:"hold,omitempty"` // destructive: the island asks for a second click
+}
+
+// MaxHomeShortcuts caps what the dashboard may hand the island.
+const MaxHomeShortcuts = 12
+
+// Override is a user edit of any device row, applied last when merging.
+type Override struct {
+	Name   string          `json:"name,omitempty"`
+	Kind   string          `json:"kind,omitempty"`
+	Hidden bool            `json:"hidden,omitempty"`
+	Wake   *model.WakeInfo `json:"wake,omitempty"`
+}
+
+func (o Override) IsZero() bool { return o.Name == "" && o.Kind == "" && !o.Hidden && o.Wake == nil }
+
+// Manual is a user-added device ("m:<8 hex>").
+type Manual struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Host      string `json:"host"`
+	Kind      string `json:"kind,omitempty"`
+	MAC       string `json:"mac,omitempty"`
+	Broadcast string `json:"broadcast,omitempty"`
+}
+
+// Command is a custom action; it can only be defined by editing config.json, never over the network.
+type Command struct {
+	ID    string   `json:"id"`
+	Label string   `json:"label"`
+	Run   string   `json:"run"`
+	Args  []string `json:"args"`
+	// PROTOCOL 28.1: run hidden with its output sent back to the device that ran it; killOnClose stops it when
+	// that device stops watching.
+	Output      bool `json:"output,omitempty"`
+	KillOnClose bool `json:"killOnClose,omitempty"`
+}
+
+// Command returns the custom command with that id.
+func (c Config) Command(id string) (Command, bool) {
+	for _, cmd := range c.Commands {
+		if cmd.ID == id {
+			return cmd, true
+		}
+	}
+	return Command{}, false
+}
+
+// Store guards one Config and persists it.
+type Store struct {
+	mu      sync.RWMutex
+	path    string // "" = in memory only (demo)
+	c       Config
+	watchMu sync.Mutex
+	watch   []func(old, new Config)
+}
+
+// DefaultPath is DataDir/config.json (%LOCALAPPDATA%\Orbit, PROTOCOL 19.3).
+func DefaultPath() string { return filepath.Join(platform.DataDir(), "config.json") }
+
+// legacyFiles move from the old ConfigDir (%APPDATA%\Orbit) to the directory of DefaultPath once.
+var legacyFiles = []string{"config.json", "reports.json"}
+
+// Migrate moves config.json and reports.json from oldDir to newDir when newDir has no config yet, and removes
+// oldDir if that leaves it empty. The network key inside is dropped by the next Load.
+func Migrate(oldDir, newDir string) error {
+	if filepath.Clean(oldDir) == filepath.Clean(newDir) {
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(newDir, "config.json")); err == nil {
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(oldDir, "config.json")); err != nil {
+		return nil
+	}
+	if err := os.MkdirAll(newDir, 0o700); err != nil {
+		return err
+	}
+	for _, name := range legacyFiles {
+		from, to := filepath.Join(oldDir, name), filepath.Join(newDir, name)
+		data, err := os.ReadFile(from)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err == nil {
+			err = WriteAtomic(to, data)
+		}
+		if err != nil {
+			return fmt.Errorf("move %s: %w", name, err)
+		}
+		os.Remove(from)
+	}
+	os.Remove(oldDir) // only succeeds when empty
+	return nil
+}
+
+// MigrateDefault runs Migrate from platform.ConfigDir to the directory of DefaultPath.
+func MigrateDefault() error {
+	return Migrate(platform.ConfigDir(), filepath.Dir(DefaultPath()))
+}
+
+// removedKeys are settings of older versions that must not survive a load (the network key, PROTOCOL 19).
+var removedKeys = []string{"key", "allowLan", "extensions"} // extensions: 4.2–4.7 (migrateAgentLink)
+
+// Load reads path, filling and persisting defaults. created reports a first run (no file before).
+func Load(path string) (s *Store, created bool, err error) {
+	s = &Store{path: path, c: defaults()}
+	legacy := false
+	data, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		created = true
+	case err != nil:
+		return nil, false, err
+	default:
+		if err := json.Unmarshal(data, &s.c); err != nil {
+			return nil, false, fmt.Errorf("%s: %w", path, err)
+		}
+		var raw map[string]json.RawMessage
+		if json.Unmarshal(data, &raw) == nil {
+			for _, k := range removedKeys {
+				_, has := raw[k]
+				legacy = legacy || has
+			}
+			migrateAgentLink(raw, &s.c)
+			legacy = migrateBluetooth(raw, &s.c.Bluetooth) || legacy
+			legacy = migrateModules(raw, &s.c) || legacy
+			legacy = migrateRingTaskbar(raw, &s.c) || legacy
+		}
+	}
+	if s.c.fillDefaults(created) || created || legacy {
+		if err := s.save(s.c); err != nil {
+			return nil, created, err
+		}
+	}
+	return s, created, nil
+}
+
+// Read parses path without creating or rewriting anything.
+func Read(path string) (Config, error) {
+	c := defaults()
+	data, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(data, &c)
+	}
+	var raw map[string]json.RawMessage
+	if err == nil && json.Unmarshal(data, &raw) == nil {
+		migrateBluetooth(raw, &c.Bluetooth)
+		migrateModules(raw, &c)
+		migrateAgentLink(raw, &c)
+		migrateRingTaskbar(raw, &c)
+	}
+	c.PCShots.fix()
+	if c.Port == 0 || c.Port == model.LegacyPort {
+		c.Port = model.DefaultPort
+	}
+	return c, err
+}
+
+// Memory returns a store that never touches the disk (demo, tests). Modules left all off start all on, so an
+// in-memory agent has every feature unless the caller picks.
+func Memory(c Config) *Store {
+	if c.Modules == (Modules{}) {
+		c.Modules = Modules{Calls: true, Notifications: true, Remote: true}
+	}
+	if islandUnset(c.Island) {
+		c.Island = defaults().Island
+	}
+	c.fillDefaults(false)
+	return &Store{c: c}
+}
+
+func (s *Store) Path() string { return s.path }
+
+// Get returns a deep copy.
+func (s *Store) Get() Config {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.c.clone()
+}
+
+func (s *Store) ID() string   { s.mu.RLock(); defer s.mu.RUnlock(); return s.c.ID }
+func (s *Store) Name() string { s.mu.RLock(); defer s.mu.RUnlock(); return s.c.Name }
+func (s *Store) Port() int    { s.mu.RLock(); defer s.mu.RUnlock(); return s.c.Port }
+
+// Update applies fn to a copy, saves it and only then makes it current. fn may abort with an error. Watchers
+// run after it, outside the lock.
+func (s *Store) Update(fn func(c *Config) error) (Config, error) {
+	s.mu.Lock()
+	old := s.c
+	c := s.c.clone()
+	if err := fn(&c); err != nil {
+		s.mu.Unlock()
+		return old.clone(), err
+	}
+	c.fillDefaults(false)
+	if err := s.save(c); err != nil {
+		s.mu.Unlock()
+		return old.clone(), err
+	}
+	s.c = c
+	s.mu.Unlock()
+	s.watchMu.Lock()
+	watch := slices.Clone(s.watch)
+	s.watchMu.Unlock()
+	for _, f := range watch {
+		f(old.clone(), c.clone())
+	}
+	return c.clone(), nil
+}
+
+// SnoozeIsland hides the media island until until (zero = un-snooze; IslandForever = until turned back on).
+func (s *Store) SnoozeIsland(until time.Time) (Config, error) {
+	return s.Update(func(c *Config) error {
+		if until.IsZero() {
+			c.Island.SnoozeUntil = nil
+		} else {
+			u := until.UTC()
+			c.Island.SnoozeUntil = &u
+		}
+		return nil
+	})
+}
+
+// SetIslandPos stores the island's drop position (nil = back to the default, primary monitor top-centre).
+func (s *Store) SetIslandPos(p *IslandPos) (Config, error) {
+	return s.Update(func(c *Config) error {
+		if p == nil {
+			c.Island.Pos = nil
+		} else {
+			v := *p
+			c.Island.Pos = &v
+		}
+		return nil
+	})
+}
+
+// HideIslandFor adds (hide = true) or removes a device id from the island's "Don't show for" list.
+func (s *Store) HideIslandFor(id string, hide bool) (Config, error) {
+	return s.Update(func(c *Config) error {
+		c.Island.SnoozedDevices = slices.DeleteFunc(c.Island.SnoozedDevices, func(d string) bool { return d == id })
+		if hide && id != "" {
+			c.Island.SnoozedDevices = append(c.Island.SnoozedDevices, id)
+		}
+		return nil
+	})
+}
+
+// Watch registers f to run after every successful Update with the config before and after it (the live event
+// stream: docs/V3-API.md 1). f must not call Update.
+func (s *Store) Watch(f func(old, new Config)) {
+	s.watchMu.Lock()
+	s.watch = append(s.watch, f)
+	s.watchMu.Unlock()
+}
+
+func (s *Store) save(c Config) error {
+	if s.path == "" {
+		return nil
+	}
+	data, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	return WriteAtomic(s.path, append(data, '\n'))
+}
+
+// WriteAtomic writes via a temp file in the same directory + rename, so readers never see half a file.
+func WriteAtomic(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+"-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		os.Remove(tmp)
+	}
+	return err
+}
+
+// fillDefaults completes a config and reports whether anything changed.
+func (c *Config) fillDefaults(created bool) (changed bool) {
+	set := func(cond bool, f func()) {
+		if cond {
+			f()
+			changed = true
+		}
+	}
+	set(c.ID == "", func() { c.ID = RandomHex(8) })
+	set(strings.TrimSpace(c.Name) == "", func() {
+		if c.Name = platform.Hostname(); c.Name == "" {
+			c.Name = "Orbit"
+		}
+	})
+	set(c.Kind != "pc" && c.Kind != "laptop", func() {
+		if c.Kind = "pc"; platform.Battery() != nil {
+			c.Kind = "laptop"
+		}
+	})
+	set(c.Port <= 0 || c.Port > 65535 || c.Port == model.LegacyPort, func() { c.Port = model.DefaultPort })
+	set(c.LAN.Port <= 1024 || c.LAN.Port > 65535 || c.LAN.Port == c.Port, func() { c.LAN.Port = DefaultLANPort })
+	if c.LAN.Networks == nil {
+		c.LAN.Networks = []string{}
+	}
+	// An unknown mode, or a lock without a PIN to fall back to, would shut the user out: unlock.
+	set(c.Lock.Mode != LockOff && (!c.Locked() || c.Lock.PinHash == ""), func() { c.Lock = Lock{Mode: LockOff} })
+	if created {
+		c.Autostart = true
+	}
+	if c.Overrides == nil {
+		c.Overrides = map[string]Override{}
+	}
+	if c.Manual == nil {
+		c.Manual = []Manual{}
+	}
+	if c.Commands == nil {
+		c.Commands = []Command{}
+	}
+	if c.Scenes == nil {
+		c.Scenes = []model.Scene{}
+	}
+	set(c.Bridge.fix(), func() {}) // PROTOCOL 28
+	set(c.MQTT.fix(), func() {})   // PROTOCOL 30
+	if c.Devices == nil {
+		c.Devices = []Device{}
+	}
+	for i := range c.Devices {
+		d := &c.Devices[i]
+		before := len(d.Perms)
+		d.Perms = auth.FillPerms(d.Perms, d.Kind)
+		set(len(d.Perms) != before, func() {})
+	}
+	set(c.ChargeLimit != 0 && (c.ChargeLimit < MinChargeLimit || c.ChargeLimit > 100), func() { c.ChargeLimit = 0 })
+	set(c.WalkAwayLock.GraceSec < MinGraceSec || c.WalkAwayLock.GraceSec > MaxGraceSec, func() {
+		c.WalkAwayLock.GraceSec = DefaultGraceSec
+	})
+	set(c.Island.fix(), func() {})
+	set(c.PCShots.fix(), func() {}) // PROTOCOL 31.4: phone → targets
+	set(c.AgentLink != nil && c.AgentLink.Token == "", func() { c.AgentLink = nil })
+	set(c.fixRemoteAgents(), func() {}) // PROTOCOL 46
+	set(c.Agents.Questions != "" && c.Agents.Questions != QuestionsOrbit, func() { c.Agents.Questions = "" })
+	set(c.AdbPath != "" && !adb.ValidConfigPath(c.AdbPath, runtime.GOOS), func() { c.AdbPath = "" })
+	for id, ep := range c.Adb {
+		set(id == "" || len(id) > maxDeviceIDLen || !adb.ValidSerial(ep), func() { delete(c.Adb, id) })
+	}
+	for id := range c.Adb {
+		if len(c.Adb) <= MaxAdbPhones {
+			break
+		}
+		set(true, func() { delete(c.Adb, id) })
+	}
+	return changed
+}
+
+// fix validates the island settings in place and reports whether anything changed: a zero snooze is no
+// snooze, the hidden-for list is deduplicated, trimmed and capped, an unusable position is dropped, and an unknown
+// opening style or side is the default.
+func (i *Island) fix() (changed bool) {
+	if i.SnoozeUntil != nil && i.SnoozeUntil.IsZero() {
+		i.SnoozeUntil, changed = nil, true
+	}
+	if i.SnoozedDevices == nil {
+		i.SnoozedDevices = []string{}
+	}
+	ids := make([]string, 0, len(i.SnoozedDevices))
+	for _, id := range i.SnoozedDevices {
+		id = strings.TrimSpace(id)
+		if id != "" && len(id) <= maxDeviceIDLen && !slices.Contains(ids, id) && len(ids) < MaxSnoozedDevices {
+			ids = append(ids, id)
+		}
+	}
+	if !slices.Equal(ids, i.SnoozedDevices) {
+		i.SnoozedDevices, changed = ids, true
+	}
+	if p := i.Pos; p != nil && !ValidIslandPos(*p) {
+		i.Pos, changed = nil, true
+	}
+	if !ValidHideAfter(i.HideAfter, MinHideAfter) {
+		i.HideAfter, changed = DefaultHideAfter, true
+	}
+	if !ValidHideAfter(i.CallHideAfter, MinCallHideAfter) {
+		i.CallHideAfter, changed = 0, true
+	}
+	if !ValidOpening(i.Opening) {
+		i.Opening, changed = DefaultOpening, true
+	}
+	if !ValidSide(i.Side) {
+		i.Side, changed = DefaultSide, true
+	}
+	if !ValidWidth(i.Width) {
+		i.Width, changed = DefaultWidth, true
+	}
+	if i.Layout != "" && !ValidLayout(i.Layout) {
+		i.Layout, changed = "", true
+	}
+	if i.BatteryRingAt != "" && !ValidRingPlace(i.BatteryRingAt) {
+		i.BatteryRingAt, changed = RingTaskbar, true
+	}
+	return changed
+}
+
+// ValidHideAfter: 0 (keep showing) or min..MaxHideAfter seconds.
+func ValidHideAfter(sec, min int) bool { return sec == 0 || sec >= min && sec <= MaxHideAfter }
+
+// ValidIslandPos: a monitor name of at most 64 bytes and both fractions within 0..1.
+func ValidIslandPos(p IslandPos) bool {
+	in01 := func(f float64) bool { return f >= 0 && f <= 1 } // false for NaN
+	return len(p.Monitor) <= maxMonitorLen && in01(p.X) && in01(p.Y)
+}
+
+func (c Config) clone() Config {
+	out := c
+	out.Overrides = make(map[string]Override, len(c.Overrides))
+	for k, v := range c.Overrides {
+		if v.Wake != nil {
+			w := *v.Wake
+			v.Wake = &w
+		}
+		out.Overrides[k] = v
+	}
+	out.Manual = append([]Manual{}, c.Manual...)
+	out.Commands = make([]Command, len(c.Commands))
+	for i, cmd := range c.Commands {
+		cmd.Args = append([]string{}, cmd.Args...)
+		out.Commands[i] = cmd
+	}
+	out.Scenes = make([]model.Scene, len(c.Scenes))
+	for i, sc := range c.Scenes {
+		sc.Steps = slices.Clone(sc.Steps)
+		for j, st := range sc.Steps {
+			if st.Value != nil {
+				v := *st.Value
+				sc.Steps[j].Value = &v
+			}
+		}
+		out.Scenes[i] = sc
+	}
+	out.TrustTags = slices.Clone(c.TrustTags)
+	out.HomeShortcuts = slices.Clone(c.HomeShortcuts)
+	out.Leave.Keywords = slices.Clone(c.Leave.Keywords)
+	out.Leave.Checklist = slices.Clone(c.Leave.Checklist)
+	out.Bridge.Ports = slices.Clone(c.Bridge.Ports) // PROTOCOL 28
+	out.Island.SnoozedDevices = slices.Clone(c.Island.SnoozedDevices)
+	out.PCShots.Targets = slices.Clone(c.PCShots.Targets)
+	if c.Island.SnoozeUntil != nil {
+		u := *c.Island.SnoozeUntil
+		out.Island.SnoozeUntil = &u
+	}
+	if c.Island.Pos != nil {
+		p := *c.Island.Pos
+		out.Island.Pos = &p
+	}
+	out.LAN.Networks = slices.Clone(c.LAN.Networks)
+	out.Adb = maps.Clone(c.Adb)
+	out.Devices = make([]Device, len(c.Devices))
+	for i, d := range c.Devices {
+		d.Perms = maps.Clone(d.Perms)
+		if d.Push != nil {
+			p := *d.Push
+			d.Push = &p
+		}
+		out.Devices[i] = d
+	}
+	out.Rules = CloneRules(c.Rules) // PROTOCOL 26
+	// PROTOCOL 25
+	out.Focus, out.Island.Meetings = c.Focus.clone(), cloneBool(c.Island.Meetings)
+	out.Popups.Apps = slices.Clone(c.Popups.Apps) // PROTOCOL 33
+	out.Popups.Quiet = c.Popups.Quiet.clone()
+	out.Agents.Quiet, out.Agents.Muted = c.Agents.Quiet.clone(), slices.Clone(c.Agents.Muted)
+	if c.AgentLink != nil {
+		l := *c.AgentLink
+		out.AgentLink = &l
+	}
+	out.RemoteAgents = slices.Clone(c.RemoteAgents) // PROTOCOL 46
+	out.Island.Deliveries = cloneBool(c.Island.Deliveries)
+	out.Island.TimerPill = cloneBool(c.Island.TimerPill)
+	out.Island.BatteryRing, out.Island.FloatShortcuts = cloneBool(c.Island.BatteryRing), cloneBool(c.Island.FloatShortcuts)
+	if c.MeetingWake != nil { // PROTOCOL 39
+		w := *c.MeetingWake
+		w.WorkWords = slices.Clone(w.WorkWords)
+		out.MeetingWake = &w
+	}
+	return out
+}
+
+// NormalizeKey strips dashes and whitespace and uppercases (the network key of versions before PROTOCOL 19).
+func NormalizeKey(k string) string {
+	return strings.ToUpper(strings.Map(func(r rune) rune {
+		if r == '-' || unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, k))
+}
+
+// RandomHex returns 2n lowercase hex chars.
+func RandomHex(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
+}
+
+// LeavePrefs is leave prep (server/leave.go): which calendar events mean leaving, how early to start, the battery
+// level that asks to charge a device, and the user's own checklist. Zero values mean the defaults.
+type LeavePrefs struct {
+	Off       bool     `json:"off,omitempty"`       // don't plan from the calendar
+	Keywords  []string `json:"keywords,omitempty"`  // nil = LeaveKeywords
+	Lead      int      `json:"lead,omitempty"`      // minutes before a calendar event (5–180); 0 = 30
+	Battery   int      `json:"battery,omitempty"`   // ask to charge below this % (10–100); 0 = 50
+	Checklist []string `json:"checklist,omitempty"` // nil = LeaveChecklist; [""] = none
+}
+
+var (
+	LeaveKeywords  = []string{"leave", "leaving", "trip", "travel", "flight", "airport", "train", "depart", "departure", "drive", "commute", "head out", "out of office"}
+	LeaveChecklist = []string{"Keys, wallet, phone", "Charger and earbuds", "Lock your PCs"}
+)
+
+func (p LeavePrefs) LeadMin() int {
+	if p.Lead <= 0 {
+		return 30
+	}
+	return min(max(p.Lead, 5), 180)
+}
+
+func (p LeavePrefs) BatteryBelow() int {
+	if p.Battery <= 0 {
+		return 50
+	}
+	return min(max(p.Battery, 10), 100)
+}
+
+func (p LeavePrefs) Words() []string {
+	if p.Keywords == nil {
+		return LeaveKeywords
+	}
+	return p.Keywords
+}
+
+// List is the checklist without empty items.
+func (p LeavePrefs) List() []string {
+	if p.Checklist == nil {
+		return LeaveChecklist
+	}
+	return slices.DeleteFunc(slices.Clone(p.Checklist), func(t string) bool { return strings.TrimSpace(t) == "" })
+}
+
+// Effective is p with the defaults filled in (what the dashboard shows).
+func (p LeavePrefs) Effective() LeavePrefs {
+	return LeavePrefs{Off: p.Off, Keywords: slices.Clone(p.Words()), Lead: p.LeadMin(), Battery: p.BatteryBelow(), Checklist: p.List()}
+}
+
+// Clean bounds what the dashboard sent: ≤ 30 keywords and ≤ 20 items, short single-line texts.
+func (p LeavePrefs) Clean() LeavePrefs {
+	clean := func(in []string, n, max int) []string {
+		out := []string{}
+		for _, t := range in {
+			t = strings.Join(strings.FieldsFunc(t, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+			if r := []rune(t); len(r) > max {
+				t = string(r[:max])
+			}
+			if t != "" && len(out) < n && !slices.Contains(out, t) {
+				out = append(out, t)
+			}
+		}
+		return out
+	}
+	out := LeavePrefs{Off: p.Off, Lead: p.Lead, Battery: p.Battery}
+	if p.Lead != 0 {
+		out.Lead = LeavePrefs{Lead: p.Lead}.LeadMin()
+	}
+	if p.Battery != 0 {
+		out.Battery = LeavePrefs{Battery: p.Battery}.BatteryBelow()
+	}
+	if p.Keywords != nil {
+		out.Keywords = clean(p.Keywords, 30, 40)
+	}
+	if p.Checklist != nil {
+		out.Checklist = clean(p.Checklist, 20, 80)
+		if len(out.Checklist) == 0 {
+			out.Checklist = []string{""} // the user removed every item: none, not the defaults
+		}
+	}
+	return out
+}

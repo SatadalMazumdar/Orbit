@@ -1,0 +1,786 @@
+[
+  {
+    "v": "4.9",
+    "title": "Approve agents from your phone, reply to notifications, photos on your PC",
+    "items": [
+      {
+        "icon": "shield",
+        "text": "Approve Claude Code's permission prompts from the island or your phone"
+      },
+      {
+        "icon": "terminal",
+        "text": "Codex, Gemini CLI, Cursor, Copilot CLI and opencode through their own hooks"
+      },
+      {
+        "icon": "message",
+        "text": "Reply to phone notifications from a PC and press their buttons"
+      },
+      {
+        "icon": "image",
+        "text": "Copied images sync between your PCs and phones, not only text"
+      },
+      {
+        "icon": "upload",
+        "text": "Transfers resume, send whole folders up to 8 GB, wait for offline devices"
+      },
+      {
+        "icon": "camera",
+        "text": "Your phone's photos on the PC: browse by day, save, drag out, delete"
+      },
+      {
+        "icon": "battery",
+        "text": "Battery ring in the Windows taskbar icon; nothing stays on screen while idle"
+      }
+    ],
+    "slides": [
+      {
+        "icon": "shield",
+        "h": "Approve from anywhere",
+        "p": "Claude Code asks before a risky step; allow or deny it on the island or your phone."
+      },
+      {
+        "icon": "message",
+        "h": "Reply from your PC",
+        "p": "Answer a chat or press a notification's buttons without picking up the phone."
+      },
+      {
+        "icon": "image",
+        "h": "Images in the clipboard",
+        "p": "Copy a screenshot on one device, paste it on another."
+      },
+      {
+        "icon": "camera",
+        "h": "Your photos on your PC",
+        "p": "Browse the phone's camera roll by day, save or drag photos out. Off until you allow it."
+      }
+    ]
+  },
+  {
+    "v": "4.8",
+    "title": "Orbit and Forge are separate",
+    "items": [
+      {
+        "icon": "sparkles",
+        "text": "Orbit and Forge are separate apps; extensions are gone"
+      },
+      {
+        "icon": "message",
+        "text": "With Forge installed, agents ask you their questions through Forge"
+      },
+      {
+        "icon": "call",
+        "text": "Agent calls ring as priority calls, through Silent and Do Not Disturb"
+      },
+      {
+        "icon": "lock",
+        "text": "Settings → Notes: Orbit MCP connected, with Revoke"
+      }
+    ],
+    "slides": [
+      {
+        "icon": "sparkles",
+        "h": "Orbit and Forge, separate",
+        "p": "Extensions are gone; Orbit's own MCP server connects once, with Revoke."
+      },
+      {
+        "icon": "message",
+        "h": "Questions through Forge",
+        "p": "With Forge installed, agents ask you there. Settings → Notes can keep them in Orbit."
+      },
+      {
+        "icon": "call",
+        "h": "Calls that get through",
+        "p": "An agent's call rings through Silent and Do Not Disturb, a few an hour at most."
+      }
+    ]
+  },
+  {
+    "v": "4.7",
+    "title": "Open source, Ubuntu, and an experimental iPhone app",
+    "items": [
+      {
+        "icon": "sparkles",
+        "text": "Orbit is open source (GPL-3.0-or-later): read it, build it, send fixes"
+      },
+      {
+        "icon": "laptop",
+        "text": "Ubuntu 22.04 and 24.04: the desktop agent as a .deb or AppImage"
+      },
+      {
+        "icon": "phone",
+        "text": "iPhone app (Experimental): devices and basic controls while it's open"
+      },
+      {
+        "icon": "list_checks",
+        "text": "Android explains each sensitive permission before it asks"
+      },
+      {
+        "icon": "home",
+        "text": "Phone home styles: Minimal, Ring or Detailed; swipe right for the classic view"
+      },
+      {
+        "icon": "moon",
+        "text": "Quiet hours for your sleep, pause and mute for AI agents and phone pop-ups"
+      },
+      {
+        "icon": "bell",
+        "text": "Notifications from other devices can stay inside Orbit; SMS still pops up"
+      },
+      {
+        "icon": "gamepad",
+        "text": "Gaming mode: agents stay quiet, only an emergency rings your phone"
+      },
+      {
+        "icon": "sparkles",
+        "text": "Agent questions and calls stay on the island, never a window over your work"
+      },
+      {
+        "icon": "call",
+        "text": "Agent calls have short titles; the details go underneath"
+      },
+      {
+        "icon": "phone",
+        "text": "PC screen on the phone ends when you leave it; the small window has End"
+      },
+      {
+        "icon": "timer",
+        "text": "Island: a timer pill while a timer or focus runs, and no more stuck cards"
+      },
+      {
+        "icon": "wifi",
+        "text": "Steadier over Tailscale: the PC heals its listener, phone Retry really retries"
+      },
+      {
+        "icon": "shield",
+        "text": "Security pass: tighter rules for locations, scenes, pairing and extensions"
+      }
+    ],
+    "slides": [
+      {
+        "icon": "sparkles",
+        "h": "Orbit is open source",
+        "p": "GPL-3.0-or-later: read the code, build it yourself, send fixes."
+      },
+      {
+        "icon": "laptop",
+        "h": "Now on Ubuntu",
+        "p": "Ubuntu 22.04 and 24.04: install the .deb and pair it like any PC."
+      },
+      {
+        "icon": "phone",
+        "h": "iPhone, still experimental",
+        "p": "Devices, battery and basic controls, only while the app is open."
+      },
+      {
+        "icon": "gamepad",
+        "h": "Gaming mode",
+        "p": "Play in peace: agents wait in the inbox and only a real emergency rings your phone."
+      }
+    ]
+  },
+  {
+    "v": "4.2.3",
+    "title": "Your AI agents can tap you on the shoulder",
+    "items": [
+      {
+        "icon": "sparkles",
+        "text": "Orbit MCP: Claude Code and other agents notify all your devices when done"
+      },
+      {
+        "icon": "send",
+        "text": "Settings → Extensions → AI agents: switch “all your devices” on or off"
+      }
+    ],
+    "slides": [
+      {
+        "icon": "sparkles",
+        "h": "Agents can tell you",
+        "p": "Claude Code and other AI agents ping your phone and PCs when a task is done."
+      }
+    ]
+  },
+  {
+    "v": "4.2.2",
+    "title": "Quick search from anywhere",
+    "items": [
+      {
+        "icon": "search",
+        "text": "Alt+Space (Windows) or ⌥Space (Mac) opens Orbit search over any app"
+      },
+      {
+        "icon": "keyboard",
+        "text": "Settings → Quick search: turn it off or pick another shortcut"
+      },
+      {
+        "icon": "lock",
+        "text": "Unlock with your PIN, Hello or Touch ID right in the search box"
+      }
+    ],
+    "slides": [
+      {
+        "icon": "search",
+        "h": "Search from anywhere",
+        "p": "Alt+Space on Windows, ⌥Space on Mac: lock laptop, call mom, timer 25."
+      },
+      {
+        "icon": "keyboard",
+        "h": "Your shortcut",
+        "p": "Settings → Quick search: turn it off or pick another shortcut."
+      }
+    ]
+  },
+  {
+    "v": "4.2.1",
+    "title": "The Mac Island, right at the top",
+    "items": [
+      {
+        "icon": "expand",
+        "text": "Mac Island sits flush with the top edge, no longer under the menu bar"
+      },
+      {
+        "icon": "grip",
+        "text": "Island settings → Position: Centre, Left or Right on the top edge (Mac)"
+      }
+    ],
+    "slides": [
+      {
+        "icon": "expand",
+        "h": "Right at the top",
+        "p": "The Mac Island now sits flush with the top edge, never under the menu bar."
+      },
+      {
+        "icon": "grip",
+        "h": "Put it where you like",
+        "p": "Island settings → Position: Centre, Left or Right along the top edge."
+      }
+    ]
+  },
+  {
+    "v": "4.2",
+    "title": "Extensions, a guided setup, the Mac Island in the notch",
+    "items": [
+      {
+        "icon": "puzzle",
+        "text": "Extensions: other apps add notifications, island cards, Home panels, commands"
+      },
+      {
+        "icon": "shield",
+        "text": "Every extension asks first; switch each permission on or off in Settings"
+      },
+      {
+        "icon": "list_checks",
+        "text": "First-run setup on Windows and Mac: Tailscale, firewall, permissions, checks"
+      },
+      {
+        "icon": "send",
+        "text": "Pair a phone from your PC over Tailscale: just tap Pair on the phone"
+      },
+      {
+        "icon": "wifi",
+        "text": "Connection test: see each device, direct or relayed, and how fast"
+      },
+      {
+        "icon": "phone",
+        "text": "Phone setup: permissions, Tailscale and pairing, one step at a time"
+      },
+      {
+        "icon": "expand",
+        "text": "The Mac Island lives in the notch, or at the top centre of other displays"
+      },
+      {
+        "icon": "pointer",
+        "text": "It answers on first contact and opens a tenth of a second later"
+      },
+      {
+        "icon": "gauge",
+        "text": "Opening, closing and the progress bar run at the refresh rate of your display"
+      },
+      {
+        "icon": "expand",
+        "text": "As the card opens and closes, its controls and art move with its edges"
+      },
+      {
+        "icon": "play",
+        "text": "Play, pause, next and previous respond on the click, and go back if they fail"
+      },
+      {
+        "icon": "music",
+        "text": "Changes made in Music show on the Island as soon as Music reports them"
+      },
+      {
+        "icon": "call",
+        "text": "Calls show in the notch too, on every display while ringing, even full screen"
+      },
+      {
+        "icon": "sparkles",
+        "text": "Pick how it opens in the Island settings: Classic, Swell, Bouncy or Snappy"
+      },
+      {
+        "icon": "grip",
+        "text": "No bar or dragging on the Mac: swipe the card up to tuck it away"
+      },
+      {
+        "icon": "laptop",
+        "text": "Orbit for Mac now needs macOS 14 Sonoma or later"
+      }
+    ],
+    "slides": [
+      {
+        "icon": "puzzle",
+        "h": "Add extensions to Orbit",
+        "p": "Apps you trust add notifications, island cards, Home panels and commands."
+      },
+      {
+        "icon": "shield",
+        "h": "You decide what they do",
+        "p": "Each extension asks first. Turn any permission off later in Settings."
+      },
+      {
+        "icon": "list_checks",
+        "h": "Set up in two minutes",
+        "p": "Tailscale, firewall and permissions, checked row by row, with a Fix for each."
+      },
+      {
+        "icon": "send",
+        "h": "Pair without a QR",
+        "p": "Pick your phone on your PC; tap Pair on the phone. Same tailnet, done."
+      },
+      {
+        "icon": "wifi",
+        "h": "Know it connects",
+        "p": "A connection test shows every device: direct or relayed, and how fast."
+      },
+      {
+        "icon": "expand",
+        "h": "The Island, in your notch",
+        "p": "On a Mac it sits in the notch, or at the top centre of other displays."
+      },
+      {
+        "icon": "pointer",
+        "h": "Quick to open",
+        "p": "It answers on first contact and opens a tenth of a second later."
+      },
+      {
+        "icon": "sparkles",
+        "h": "Pick how it opens",
+        "p": "Classic, Swell, Bouncy or Snappy, in the Island settings."
+      },
+      {
+        "icon": "call",
+        "h": "Calls in the notch",
+        "p": "While a call rings, it shows on every display, even over full-screen apps."
+      },
+      {
+        "icon": "grip",
+        "h": "Swipe up to tuck away",
+        "p": "No bar and no dragging on the Mac: swipe the card up to hide it."
+      },
+      {
+        "icon": "laptop",
+        "h": "Now macOS 14 or later",
+        "p": "Orbit for Mac now needs macOS 14 Sonoma or later."
+      }
+    ]
+  },
+  {
+    "v": "4.1.7",
+    "title": "Set up for you, all in one place",
+    "items": [
+      {
+        "icon": "mic",
+        "text": "Phone as mic switches Windows to CABLE Output, then puts your mic back"
+      },
+      {
+        "icon": "play",
+        "text": "After an update: a slideshow of what’s new, what Orbit does, Quick start"
+      },
+      {
+        "icon": "shield",
+        "text": "Settings → Permissions: every phone and PC, every permission, one list"
+      },
+      {
+        "icon": "tag",
+        "text": "Left-behind alerts: pick the beep, vibration and full-screen check, test it"
+      },
+      {
+        "icon": "wifi",
+        "text": "Smarter left-behind detection with Wi‑Fi, Bluetooth and location"
+      },
+      {
+        "icon": "app_window",
+        "text": "Open Orbit while you view or control another screen"
+      },
+      {
+        "icon": "lock",
+        "text": "Screen sharing waits for PC unlock or admin prompts to close, then resumes"
+      }
+    ],
+    "slides": [
+      {
+        "icon": "mic",
+        "h": "Your phone, the PC’s mic",
+        "p": "Turn it on to use CABLE Output. Turn it off to restore your previous mic.",
+        "art": "audio"
+      },
+      {
+        "icon": "shield",
+        "h": "Every permission, one place",
+        "p": "Each phone and PC: allow, ask or deny, one by one. Or set them all at once."
+      },
+      {
+        "icon": "tag",
+        "h": "Left-behind, your way",
+        "p": "Choose the beep, the vibration and the full-screen check, then send a test alert.",
+        "art": "s10"
+      },
+      {
+        "icon": "wifi",
+        "h": "Knows when you’ve left",
+        "p": "Wi‑Fi, Bluetooth and location together tell a real walk-away from a dropout."
+      },
+      {
+        "icon": "app_window",
+        "h": "Orbit while you remote",
+        "p": "Viewing or controlling another screen? Open Orbit without leaving it.",
+        "art": "s3"
+      },
+      {
+        "icon": "play",
+        "h": "New slides every update",
+        "p": "After each update: what’s new, then what Orbit does, then a quick start."
+      }
+    ]
+  },
+  {
+    "v": "4.1.6",
+    "title": "Your colours, smoother island",
+    "items": [
+      {
+        "icon": "sparkles",
+        "text": "Pick a theme and colour, or follow your Windows accent colour"
+      },
+      {
+        "icon": "music",
+        "text": "Island animations follow your screen's refresh rate: no more judder"
+      },
+      {
+        "icon": "call",
+        "text": "Fixed the island blinking while a call or meeting counts down"
+      }
+    ]
+  },
+  {
+    "v": "4.1",
+    "title": "Focused on Windows, Mac and Android",
+    "items": [
+      {
+        "icon": "clipboard",
+        "text": "Copy files on one PC, paste on the other while viewing its screen"
+      },
+      {
+        "icon": "headphones",
+        "text": "Play on this phone uses the PC directly when your earbuds are on both"
+      },
+      {
+        "icon": "bell",
+        "text": "Phone notifications stay in Orbit; only important ones pop up in Windows"
+      },
+      {
+        "icon": "moon",
+        "text": "Focus turns on Windows Do Not Disturb, and starts from your phone"
+      },
+      {
+        "icon": "headphones",
+        "text": "Left-behind alerts go full screen everywhere; dismiss once for all"
+      },
+      {
+        "icon": "laptop",
+        "text": "Orbit now officially supports Windows, macOS and Android only"
+      }
+    ]
+  },
+  {
+    "v": "4.0",
+    "title": "Safer everywhere",
+    "items": [
+      {
+        "icon": "shield",
+        "text": "A full security audit: about 50 fixes across PC, Mac, phone and dashboard"
+      },
+      {
+        "icon": "lock",
+        "text": "Mic, camera, calls and screenshots from a locked phone now need an unlock"
+      },
+      {
+        "icon": "wifi",
+        "text": "Home-network access is limited to Private networks, never public Wi‑Fi"
+      },
+      {
+        "icon": "image",
+        "text": "Screenshots go to any of your devices, with one-click Copy"
+      },
+      {
+        "icon": "camera",
+        "text": "Grab a PC’s screen from your phone, saved straight to Pictures"
+      },
+      {
+        "icon": "folder",
+        "text": "Phone screenshots one click away on the PC: Quick Access, Ctrl+K"
+      }
+    ]
+  },
+  {
+    "v": "3.9",
+    "title": "Your phone, part of your PC",
+    "items": [
+      {
+        "icon": "mic",
+        "text": "Use your phone as this PC’s microphone, for any call app"
+      },
+      {
+        "icon": "headphones",
+        "text": "Hear your PC on your phone, or your phone on the PC’s speakers"
+      },
+      {
+        "icon": "camera",
+        "text": "Your phone’s camera in a window on your PC, with torch and flip"
+      },
+      {
+        "icon": "upload",
+        "text": "New screenshots from your phone land on your PC by themselves"
+      },
+      {
+        "icon": "home",
+        "text": "Home Assistant: your devices as entities, buttons for safe actions"
+      },
+      {
+        "icon": "sparkles",
+        "text": "10 new slides in What can Orbit do?, on your PC and phone"
+      }
+    ]
+  },
+  {
+    "v": "3.8.1",
+    "title": "A smoother island",
+    "items": [
+      {
+        "icon": "grip",
+        "text": "Swipe the island toward its edge to close it; no more × button"
+      },
+      {
+        "icon": "expand",
+        "text": "The island swells open and folds away more fluidly"
+      },
+      {
+        "icon": "sparkles",
+        "text": "What's new and release notes in the phone app's Settings"
+      }
+    ]
+  },
+  {
+    "v": "3.8",
+    "title": "Your day, on autopilot",
+    "items": [
+      {
+        "icon": "moon",
+        "text": "Focus mode: quiet everywhere, except the apps and calls you allow"
+      },
+      {
+        "icon": "timer",
+        "text": "Timers and Pomodoro on the island, synced to your phones"
+      },
+      {
+        "icon": "bell",
+        "text": "Meeting reminders with a Join button, from your phone’s calendar"
+      },
+      {
+        "icon": "sparkles",
+        "text": "Smart triggers: leave home, sit down, low battery, earbuds, bedtime"
+      },
+      {
+        "icon": "clipboard",
+        "text": "Clipboard history from every device, in Ctrl+K"
+      },
+      {
+        "icon": "key",
+        "text": "One-time codes on the island, one click to copy"
+      },
+      {
+        "icon": "send",
+        "text": "Send to any device from Explorer’s Send to menu"
+      },
+      {
+        "icon": "terminal",
+        "text": "Run your saved commands on another PC and watch the output"
+      },
+      {
+        "icon": "link",
+        "text": "Open another PC’s localhost apps here, and alerts when long jobs finish"
+      },
+      {
+        "icon": "phone",
+        "text": "Drop files onto your mirrored phone and launch its apps from the PC"
+      }
+    ]
+  },
+  {
+    "v": "3.7",
+    "title": "Your phone on your PC",
+    "items": [
+      {
+        "icon": "phone",
+        "text": "See and control your phone from the PC, over wireless debugging"
+      },
+      {
+        "icon": "pointer",
+        "text": "Click to tap, drag to swipe, type straight into the phone"
+      },
+      {
+        "icon": "pin",
+        "text": "Pin your phone’s screen to Home or the island"
+      }
+    ]
+  },
+  {
+    "v": "3.6",
+    "title": "Your PC in your pocket",
+    "items": [
+      {
+        "icon": "phone",
+        "text": "See and control your PC from your phone, with smooth video"
+      },
+      {
+        "icon": "app_window",
+        "text": "Share just one app to the phone, sized to fit it"
+      },
+      {
+        "icon": "pointer",
+        "text": "The PC’s pointer drawn on the phone, no lag in trackpad mode"
+      },
+      {
+        "icon": "sparkles",
+        "text": "A tour of everything Orbit does, in 17 short scenes"
+      }
+    ]
+  },
+  {
+    "v": "3.5",
+    "title": "Everything one tap away",
+    "items": [
+      {
+        "icon": "grip",
+        "text": "Bigger, clearer shortcut tiles on Home"
+      },
+      {
+        "icon": "pin",
+        "text": "Pin any device action, a PC’s screen or one app to Home"
+      },
+      {
+        "icon": "sparkles",
+        "text": "Your shortcuts on the island, even when nothing plays"
+      },
+      {
+        "icon": "music",
+        "text": "A new island look, tinted by the album art"
+      },
+      {
+        "icon": "gauge",
+        "text": "Steady screen sharing over slow links: no more multi-second lag"
+      },
+      {
+        "icon": "list_checks",
+        "text": "Quick start, a tour of Orbit, and this page"
+      }
+    ]
+  },
+  {
+    "v": "3.4",
+    "title": "Use one PC from another",
+    "items": [
+      {
+        "icon": "app_window",
+        "text": "Open just one app window from another PC, as if it ran here"
+      },
+      {
+        "icon": "expand",
+        "text": "Or the whole screen, full screen, with no wasted space"
+      },
+      {
+        "icon": "gauge",
+        "text": "Smooth H.264 video up to 60 fps that adapts to slow links"
+      },
+      {
+        "icon": "pointer",
+        "text": "One cursor: no second pointer lagging behind"
+      },
+      {
+        "icon": "keyboard",
+        "text": "Keyboard capture: Windows keys or every key go to the other PC"
+      },
+      {
+        "icon": "key",
+        "text": "Ctrl+Alt shortcuts: full screen, windows, pointer, disconnect"
+      },
+      {
+        "icon": "upload",
+        "text": "Drop files onto the viewer to send them over"
+      },
+      {
+        "icon": "pin",
+        "text": "Pin a PC’s screen or an app to Home"
+      }
+    ]
+  },
+  {
+    "v": "3.3",
+    "title": "A quieter island",
+    "items": [
+      {
+        "icon": "music",
+        "text": "The island is now a slim bar at the top of the screen"
+      },
+      {
+        "icon": "chevron_down",
+        "text": "Push the pointer to the screen edge to reveal it"
+      },
+      {
+        "icon": "timer",
+        "text": "Hides itself after a few seconds; swipe it away any time"
+      },
+      {
+        "icon": "settings",
+        "text": "Island settings right inside the island"
+      },
+      {
+        "icon": "laptop",
+        "text": "Orbit for Mac, in the menu bar"
+      }
+    ]
+  },
+  {
+    "v": "3.1",
+    "title": "Media island & sync",
+    "items": [
+      {
+        "icon": "play",
+        "text": "Media island: control what’s playing on any device"
+      },
+      {
+        "icon": "swap",
+        "text": "Sync media, Do Not Disturb and settings across devices"
+      },
+      {
+        "icon": "phone",
+        "text": "Phones link to each other directly"
+      },
+      {
+        "icon": "headphones",
+        "text": "Bluetooth accessories show up — ring your earbuds"
+      },
+      {
+        "icon": "tag",
+        "text": "Find Hub and Bluetooth tags as tiles"
+      }
+    ]
+  }
+]

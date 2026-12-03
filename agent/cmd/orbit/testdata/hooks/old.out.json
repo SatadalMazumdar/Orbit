@@ -1,0 +1,103 @@
+{
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:\\Users\\me\\AppData\\Local\\Programs\\Orbit\\Orbit.exe\" hook",
+            "timeout": 660
+          },
+          {
+            "type": "command",
+            "command": "/opt/other/notify-me"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:\\Users\\me\\AppData\\Local\\Programs\\Orbit\\Orbit.exe\" hook",
+            "async": true,
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:\\Users\\me\\AppData\\Local\\Programs\\Orbit\\Orbit.exe\" hook",
+            "async": true,
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:\\Users\\me\\AppData\\Local\\Programs\\Orbit\\Orbit.exe\" hook",
+            "async": true,
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:\\Users\\me\\AppData\\Local\\Programs\\Orbit\\Orbit.exe\" hook",
+            "async": true,
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:\\Users\\me\\AppData\\Local\\Programs\\Orbit\\Orbit.exe\" hook",
+            "async": true,
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:\\Users\\me\\AppData\\Local\\Programs\\Orbit\\Orbit.exe\" hook",
+            "async": true,
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:\\Users\\me\\AppData\\Local\\Programs\\Orbit\\Orbit.exe\" hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

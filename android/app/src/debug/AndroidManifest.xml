@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: demo mode for screen recordings (see src/debug/.../demo/DemoMode.kt). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name="dev.orbit.app.demo.DemoReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+        <!-- Debug builds only: drive the phone link from adb on emulators (PhoneLinkDebug.kt). -->
+        <receiver
+            android:name="dev.orbit.app.demo.PhoneLinkDebugReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+        <provider
+            android:name="dev.orbit.app.demo.DemoInit"
+            android:authorities="dev.orbit.demo-init"
+            android:exported="false" />
+    </application>
+</manifest>

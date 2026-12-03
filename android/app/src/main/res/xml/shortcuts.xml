@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v2 UX app shortcuts. They open QuickActivity (not exported), which resolves the alias against the current
+     devices, asks for the app lock / hold where needed and shows the result. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="lock_pc"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_lock"
+        android:shortcutShortLabel="@string/shortcut_lock_pc"
+        android:shortcutLongLabel="@string/shortcut_lock_pc_long">
+        <intent
+            android:action="dev.orbit.QUICK"
+            android:targetPackage="dev.orbit"
+            android:targetClass="dev.orbit.app.quick.QuickActivity">
+            <extra android:name="quick" android:value="\@lock_pc" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="goodnight"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_sleep"
+        android:shortcutShortLabel="@string/shortcut_goodnight"
+        android:shortcutLongLabel="@string/shortcut_goodnight_long">
+        <intent
+            android:action="dev.orbit.QUICK"
+            android:targetPackage="dev.orbit"
+            android:targetClass="dev.orbit.app.quick.QuickActivity">
+            <extra android:name="quick" android:value="\@goodnight" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="clip"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_clipboard"
+        android:shortcutShortLabel="@string/shortcut_clip"
+        android:shortcutLongLabel="@string/shortcut_clip_long">
+        <intent
+            android:action="dev.orbit.QUICK"
+            android:targetPackage="dev.orbit"
+            android:targetClass="dev.orbit.app.quick.QuickActivity">
+            <extra android:name="quick" android:value="\@clip" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="ring_pc"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_ring"
+        android:shortcutShortLabel="@string/shortcut_ring_pc"
+        android:shortcutLongLabel="@string/shortcut_ring_pc_long">
+        <intent
+            android:action="dev.orbit.QUICK"
+            android:targetPackage="dev.orbit"
+            android:targetClass="dev.orbit.app.quick.QuickActivity">
+            <extra android:name="quick" android:value="\@ring_pc" />
+        </intent>
+    </shortcut>
+</shortcuts>

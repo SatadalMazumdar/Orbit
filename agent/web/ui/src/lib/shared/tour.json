@@ -1,0 +1,235 @@
+{
+  "scenes": [
+    {
+      "id": "s0",
+      "icon": "call",
+      "h": "Calls & texts on your PC",
+      "p": "See who’s calling, answer or decline from your PC. Reply to texts without picking it up."
+    },
+    {
+      "id": "s1",
+      "icon": "clipboard",
+      "h": "Copy here, paste there",
+      "p": "Your clipboard and files hop between your devices."
+    },
+    {
+      "id": "s2",
+      "icon": "map_pin",
+      "h": "Never lose your phone",
+      "p": "Ring it, see where it was, check every battery at a glance."
+    },
+    {
+      "id": "s3",
+      "icon": "pc",
+      "h": "Use one PC from another",
+      "p": "One app window or the whole screen, smooth up to 60 fps."
+    },
+    {
+      "id": "s4",
+      "icon": "music",
+      "h": "Music & calls, quietly",
+      "p": "A slim bar at the top of the screen. It shows up only when you need it."
+    },
+    {
+      "id": "s5",
+      "icon": "sparkles",
+      "h": "One tap for everything",
+      "p": "“Goodnight” locks, mutes and sleeps it all. Or press {mod} K and type."
+    },
+    {
+      "id": "s6",
+      "icon": "bell",
+      "h": "Phone notifications on your PC",
+      "p": "See them on your PC, clear them once. Do Not Disturb follows you."
+    },
+    {
+      "id": "s7",
+      "icon": "pointer",
+      "h": "Your phone is a trackpad",
+      "p": "Glide to move the pointer, tap to click, type from the sofa."
+    },
+    {
+      "id": "s8",
+      "icon": "power",
+      "h": "Wake, lock, sleep — from anywhere",
+      "p": "Wake a PC, lock it or put it to sleep. Or set “sleep in 30 min”."
+    },
+    {
+      "id": "s9",
+      "icon": "battery",
+      "h": "Every battery at a glance",
+      "p": "Laptop, phone, earbuds, watch and mouse. Ring your earbuds when they hide."
+    },
+    {
+      "id": "s10",
+      "icon": "tag",
+      "h": "Left something behind?",
+      "p": "Walk off without your earbuds or keys and your phone tells you where they are."
+    },
+    {
+      "id": "s11",
+      "icon": "play",
+      "h": "Your music, any device",
+      "p": "Play, skip and turn it up from any screen. Switch speakers and headphones."
+    },
+    {
+      "id": "s12",
+      "icon": "swap",
+      "h": "Phones talk to each other",
+      "p": "Turn on Do Not Disturb, the torch or silent on one, and the other follows."
+    },
+    {
+      "id": "s13",
+      "icon": "phone",
+      "h": "Your PC in your pocket",
+      "p": "View or control your PC from your phone, from the sofa or across town."
+    },
+    {
+      "id": "s14",
+      "icon": "link",
+      "h": "Connects any way it can",
+      "p": "Tailscale from anywhere, Wi‑Fi at home, Bluetooth with no internet. Always encrypted."
+    },
+    {
+      "id": "phone_mirror",
+      "icon": "phone",
+      "h": "Your phone on your PC",
+      "p": "See and control your phone from the PC. Click to tap, type straight into it."
+    },
+    {
+      "id": "focus",
+      "icon": "moon",
+      "h": "Focus, everywhere at once",
+      "p": "One switch quiets every device, except the people and apps you allow."
+    },
+    {
+      "id": "timers",
+      "icon": "timer",
+      "h": "Timers that follow you",
+      "p": "Start a Pomodoro on your PC, watch it on your phone. Done is done everywhere."
+    },
+    {
+      "id": "meetings",
+      "icon": "bell",
+      "h": "Never late for a meeting",
+      "p": "Your phone’s calendar on the island, five minutes early, with a Join button."
+    },
+    {
+      "id": "triggers",
+      "icon": "sparkles",
+      "h": "It knows the moment",
+      "p": "Leave home, sit down, battery low, earbuds in: Orbit does the next step."
+    },
+    {
+      "id": "clips",
+      "icon": "clipboard",
+      "h": "Every clip, every code",
+      "p": "Your last 50 clips from every device, and one-time codes with one-click copy."
+    },
+    {
+      "id": "dev",
+      "icon": "terminal",
+      "h": "Built for developers",
+      "p": "Run commands on another PC, open its localhost apps, get pinged when builds finish."
+    },
+    {
+      "id": "audio",
+      "icon": "mic",
+      "h": "Your phone, the PC’s mic",
+      "p": "Talk into your phone, hear your PC in your earbuds, hand songs back and forth."
+    },
+    {
+      "id": "camera",
+      "icon": "camera",
+      "h": "Phone camera & screenshots",
+      "p": "Your phone’s camera in a window on your PC. Screenshots land on the PC by themselves."
+    },
+    {
+      "id": "home",
+      "icon": "home",
+      "h": "Works with Home Assistant",
+      "p": "Your devices show up in Home Assistant, ready for automations."
+    },
+    {
+      "id": "wall",
+      "icon": "sparkles",
+      "h": "And everything else",
+      "p": "Plenty more, all working quietly between your own devices."
+    }
+  ],
+  "features": [
+    {
+      "icon": "upload",
+      "label": "Drag & drop files"
+    },
+    {
+      "icon": "send",
+      "label": "Explorer “Send to”"
+    },
+    {
+      "icon": "message",
+      "label": "Reply to SMS"
+    },
+    {
+      "icon": "call",
+      "label": "Dial from your PC"
+    },
+    {
+      "icon": "search",
+      "label": "Run anything",
+      "kbd": true
+    },
+    {
+      "icon": "list_checks",
+      "label": "Multi-step shortcuts"
+    },
+    {
+      "icon": "sparkles",
+      "label": "Island shortcuts"
+    },
+    {
+      "icon": "coffee",
+      "label": "Keep awake"
+    },
+    {
+      "icon": "timer",
+      "label": "Shut-down timers"
+    },
+    {
+      "icon": "map_pin",
+      "label": "Laptop location"
+    },
+    {
+      "icon": "tag",
+      "label": "Tags & Find Hub"
+    },
+    {
+      "icon": "headphones",
+      "label": "Every accessory"
+    },
+    {
+      "icon": "keyboard",
+      "label": "Windows keys"
+    },
+    {
+      "icon": "pin",
+      "label": "Pin to Home"
+    },
+    {
+      "icon": "undo",
+      "label": "Undo, not “Sure?”"
+    },
+    {
+      "icon": "shield",
+      "label": "No cloud, no account"
+    },
+    {
+      "icon": "sparkles",
+      "label": "AI agents reach you"
+    },
+    {
+      "icon": "list_checks",
+      "label": "Guided setup"
+    }
+  ]
+}

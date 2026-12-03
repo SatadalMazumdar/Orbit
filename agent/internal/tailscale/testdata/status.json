@@ -1,0 +1,29 @@
+{
+  "Version": "1.90.1",
+  "BackendState": "Running",
+  "TailscaleIPs": ["100.64.100.16", "fd7a:115c:a1e0::1"],
+  "Self": {
+    "ID": "nSelf11CNTRL", "PublicKey": "nodekey:aaaa", "HostName": "Desk", "DNSName": "desk.tail0000aa.ts.net.",
+    "OS": "windows", "UserID": 1, "TailscaleIPs": ["100.64.100.16", "fd7a:115c:a1e0::1"],
+    "Online": true, "LastSeen": "0001-01-01T00:00:00Z", "NodeID": 2473179591319282
+  },
+  "MagicDNSSuffix": "tail0000aa.ts.net",
+  "CurrentTailnet": {"Name": "someone@example.com", "MagicDNSSuffix": "tail0000aa.ts.net", "MagicDNSEnabled": true},
+  "Peer": {
+    "nodekey:bbbb": {
+      "ID": "nPhone11CNTRL", "PublicKey": "nodekey:bbbb", "HostName": "Alex's A54", "DNSName": "alexs-phone.tail0000aa.ts.net.",
+      "OS": "android", "TailscaleIPs": ["fd7a:115c:a1e0::2", "100.64.100.21"], "Online": true,
+      "LastSeen": "0001-01-01T00:00:00Z", "NodeID": 12
+    },
+    "nodekey:cccc": {
+      "ID": "nQ11CNTRL", "PublicKey": "nodekey:cccc", "HostName": "Pixel", "DNSName": "pixel.tail0000aa.ts.net.",
+      "OS": "android", "TailscaleIPs": ["100.64.100.91", "fd7a:115c:a1e0::3"], "Online": false,
+      "LastSeen": "2026-10-30T07:29:59.1Z", "NodeID": 13
+    },
+    "nodekey:dddd": {
+      "PublicKey": "nodekey:dddd", "HostName": "", "DNSName": "laptop.tail0000aa.ts.net.",
+      "OS": "windows", "TailscaleIPs": ["100.64.100.56"], "Online": true, "LastSeen": "2026-10-31T19:00:00Z"
+    }
+  },
+  "User": {"1": {"ID": 1, "LoginName": "someone@example.com"}}
+}

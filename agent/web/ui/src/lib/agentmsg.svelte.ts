@@ -1,0 +1,344 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Agent messages (docs/NOTES.md 6): what AI agents send beyond notifications — full-page alerts, questions the
+// agent waits on, completion reports, and "call me" (urgent: the phones ring). This is the inbox (GET
+// /api/agent/messages, kept fresh by the live "agentmsg" event) and the queue of messages shown full page
+// (components/AgentPage.svelte). The pure parts — queue order, countdown, state labels, filters — are tested.
+import { api, enc, post } from './api';
+import { normQuiet } from './quiet';
+import type { Quiet } from './types';
+
+export type AgentKind = 'alert' | 'question' | 'report';
+export type AgentLevel = 'info' | 'success' | 'warn' | 'error';
+export type AgentCall = '' | 'call' | 'priority';
+export type AgentState = 'open' | 'answered' | 'dismissed' | 'expired' | 'done';
+export interface AgentMsg {
+  id: string; kind: AgentKind; agent: string; title: string; body?: string; level?: AgentLevel | ''; options?: string[]; allowText?: boolean; urgent?: boolean;
+  call?: AgentCall; callReason?: string; // a question escalated into a call ("priority" breaks through Do Not Disturb)
+  state: AgentState; answer?: string; answeredBy?: string; answeredAt?: string; expires?: string; note?: string; device: string; created: string; read: boolean;
+  quiet?: boolean; // it came in the quiet hours, during a pause or from a muted agent: in the inbox only
+  tool?: string; // a permission request from an agent's hook (PROTOCOL 42.2): the tool
+}
+export type AgentFilter = 'all' | 'question' | 'report' | 'alert';
+export const AGENT_FILTERS: { id: AgentFilter; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'question', label: 'Questions' }, { id: 'report', label: 'Reports' }, { id: 'alert', label: 'Alerts' }];
+
+// ---- pure ------------------------------------------------------------------------------------------------------
+
+const KINDS = ['alert', 'question', 'report'], STATES = ['open', 'answered', 'dismissed', 'expired', 'done'], LEVELS = ['info', 'success', 'warn', 'error'];
+const str = (v: unknown, max = 200000) => (typeof v === 'string' ? v.slice(0, max) : '');
+const time = (v: unknown) => (typeof v === 'string' && !v.startsWith('0001-') && !isNaN(Date.parse(v)) ? v : ''); // Go's zero time = none
+export const ms = (iso: string | undefined) => (iso ? Date.parse(iso) || 0 : 0);
+
+// normMsg: one message as the agent sends it → a well-formed AgentMsg, or null when it isn't one.
+export function normMsg(v: unknown): AgentMsg | null {
+  const m = v as Record<string, unknown> | null;
+  if (!m || typeof m !== 'object' || typeof m.id !== 'string' || !m.id || !KINDS.includes(m.kind as string)) return null;
+  const kind = m.kind as AgentKind;
+  const options = Array.isArray(m.options) ? m.options.filter((o): o is string => typeof o === 'string' && !!o.trim()).slice(0, 6) : [];
+  return {
+    id: m.id, kind, agent: str(m.agent, 80) || 'An agent', title: str(m.title, 200) || (kind === 'question' ? 'A question' : kind === 'report' ? 'Report' : 'Alert'), body: str(m.body),
+    level: LEVELS.includes(m.level as string) ? (m.level as AgentLevel) : '', options, allowText: kind === 'question' && (m.allowText === true || !options.length), urgent: m.urgent === true && kind !== 'report',
+    call: kind === 'question' && (m.call === 'call' || m.call === 'priority') ? m.call : '', callReason: str(m.callReason, 500),
+    state: STATES.includes(m.state as string) ? (m.state as AgentState) : kind === 'question' ? 'open' : 'done',
+    answer: str(m.answer), answeredBy: str(m.answeredBy, 80), answeredAt: time(m.answeredAt), expires: time(m.expires), note: str(m.note, 500), device: str(m.device, 80), created: time(m.created) || new Date(0).toISOString(), read: m.read === true,
+    quiet: m.quiet === true,
+    ...(str(m.tool, 80) ? { tool: str(m.tool, 80) } : {}),
+  };
+}
+export const normList = (v: unknown): AgentMsg[] => sortNewest((Array.isArray(v) ? v : []).map(normMsg).filter((m): m is AgentMsg => !!m));
+export const sortNewest = (l: AgentMsg[]) => [...l].sort((a, b) => ms(b.created) - ms(a.created) || (a.id < b.id ? 1 : -1));
+
+// stateOf: the state as it is right now — an open question past its time has expired, whatever the last event said.
+export function stateOf(m: AgentMsg, now: number): AgentState {
+  return m.state === 'open' && m.expires && ms(m.expires) <= now ? 'expired' : m.state;
+}
+export const waiting = (m: AgentMsg, now: number) => m.kind === 'question' && stateOf(m, now) === 'open';
+
+// callOf: the call that is on right now ('' once the question is answered, dismissed or expired).
+export const callOf = (m: AgentMsg, now: number): AgentCall => (m.call && waiting(m, now) ? m.call : '');
+// callLine: what the page says while the phones ring.
+export function callLine(m: AgentMsg, now: number): { title: string; text: string; priority: boolean } | null {
+  const c = callOf(m, now);
+  if (c === 'priority') return { title: 'Priority call', text: 'It breaks through Do Not Disturb: your phones ring at full volume until you answer or dismiss this.', priority: true };
+  if (c === 'call') return { title: 'Calling your phones', text: 'They ring until you answer or dismiss this.', priority: false };
+  if (m.urgent && (m.kind === 'question' ? waiting(m, now) : !m.read)) return { title: 'Your phones are ringing', text: `They stop when you ${m.kind === 'question' ? 'answer or dismiss this' : 'dismiss this'}.`, priority: false };
+  return null;
+}
+
+// upsert: a message from a live event into the list (newest first, each id once, 300 kept like the agent).
+export function upsert(list: AgentMsg[], m: AgentMsg): AgentMsg[] {
+  return sortNewest([m, ...list.filter((x) => x.id !== m.id)]).slice(0, 300);
+}
+
+// wantsPage: does a message that just arrived (or changed) come up full page? New alerts and open questions do;
+// reports, answers and what was already read don't. was = the message as known before (undefined: new).
+export function wantsPage(m: AgentMsg, was: AgentMsg | undefined, now: number): boolean {
+  if (was && m.call && !was.call && waiting(m, now)) return true; // an unanswered question just became a call
+  if (m.kind === 'report' || was || m.quiet) return false; // quiet: it waits in the inbox
+  return m.kind === 'question' ? waiting(m, now) : !m.read;
+}
+
+// pageOrder: the order full-page messages are shown in. What was opened by hand comes first (pinned), then the
+// urgent ones, then questions by how soon they expire, then the rest oldest first. Ids of messages that are gone are dropped.
+export function pageOrder(ids: string[], list: AgentMsg[], now: number, pinned = ''): string[] {
+  const by = new Map(list.map((m) => [m.id, m]));
+  const rank = (m: AgentMsg) => (m.id === pinned ? 0 : callOf(m, now) === 'priority' ? 1 : m.urgent && (m.kind !== 'question' || waiting(m, now)) ? 1.5 : waiting(m, now) ? 2 : 3);
+  const key = (m: AgentMsg) => (waiting(m, now) && m.expires ? ms(m.expires) : ms(m.created));
+  return [...new Set(ids)].map((id) => by.get(id)).filter((m): m is AgentMsg => !!m).sort((a, b) => rank(a) - rank(b) || key(a) - key(b) || (a.id < b.id ? -1 : 1)).map((m) => m.id);
+}
+
+// countdown: the time left, short ("9:42", "1 h 05 min", "2 d 3 h"); '' when there is no expiry or it has passed.
+export function countdown(expires: string | undefined, now: number): string {
+  const left = Math.ceil((ms(expires) - now) / 1000);
+  if (!expires || !ms(expires) || left <= 0) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (left < 3600) return `${Math.floor(left / 60)}:${pad(left % 60)}`;
+  if (left < 86400) return `${Math.floor(left / 3600)} h ${pad(Math.floor((left % 3600) / 60))} min`;
+  return `${Math.floor(left / 86400)} d ${Math.floor((left % 86400) / 3600)} h`;
+}
+// hurry: under a minute left.
+export const hurry = (expires: string | undefined, now: number) => { const l = ms(expires) - now; return !!expires && l > 0 && l < 60000; };
+
+export type Tone = 'wait' | 'ok' | 'muted' | 'warn' | 'error' | 'info';
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+// stateLabel: the chip on an inbox row.
+export function stateLabel(m: AgentMsg, now: number): { text: string; tone: Tone } {
+  const s = stateOf(m, now);
+  if (m.kind === 'question') {
+    if (s === 'open' && m.call === 'priority') return { text: 'Priority call', tone: 'error' };
+    if (s === 'open' && m.call === 'call') return { text: 'Calling you', tone: 'wait' };
+    if (s === 'open') return { text: 'Waiting for you', tone: 'wait' };
+    if (s === 'answered') return { text: `Answered: “${cut((m.answer || '').replace(/\s+/g, ' '), 40)}”`, tone: 'ok' };
+    const called = m.call === 'priority' ? 'Priority call' : m.call ? 'Called' : '';
+    if (s === 'expired' && m.tool) return { text: 'In the terminal', tone: 'muted' }; // the agent asked there, or its hook is gone
+    if (s === 'expired') return { text: called ? `${called} · missed` : 'Expired', tone: called === 'Priority call' ? 'error' : 'muted' };
+    return { text: called ? `${called} · dismissed` : 'Dismissed', tone: 'muted' };
+  }
+  if (m.kind === 'report') return m.level === 'error' ? { text: 'Failed', tone: 'error' } : m.level === 'warn' ? { text: 'Needs a look', tone: 'warn' } : m.level === 'success' ? { text: 'Done', tone: 'ok' } : { text: 'Report', tone: 'info' };
+  return m.urgent ? { text: 'Urgent', tone: 'error' } : m.level === 'error' ? { text: 'Error', tone: 'error' } : m.level === 'warn' ? { text: 'Warning', tone: 'warn' } : m.level === 'success' ? { text: 'Good news', tone: 'ok' } : { text: 'Alert', tone: 'info' };
+}
+
+// kindIcon: the icon of a message, by kind and level.
+export function kindIcon(m: Pick<AgentMsg, 'kind' | 'level' | 'urgent' | 'call'>): string {
+  if (m.urgent || m.call) return 'call';
+  if (m.kind === 'question') return 'help';
+  if (m.kind === 'report') return m.level === 'error' ? 'alert' : m.level === 'warn' ? 'alert' : 'list_checks';
+  return m.level === 'success' ? 'check_circle' : m.level === 'error' || m.level === 'warn' ? 'alert' : 'bell';
+}
+export const levelOf = (m: Pick<AgentMsg, 'level' | 'urgent' | 'kind'>): AgentLevel => m.level || 'info';
+
+export const filterMsgs = (list: AgentMsg[], f: AgentFilter) => (f === 'all' ? list : list.filter((m) => m.kind === f));
+export const unreadCount = (list: AgentMsg[]) => list.filter((m) => !m.read).length;
+export const waitingCount = (list: AgentMsg[], now: number) => list.filter((m) => waiting(m, now)).length;
+
+// optionKey: which answer a key picks ("1"…"6"), -1 for any other key.
+export function optionKey(key: string, options: string[] = []): number {
+  const n = /^[1-9]$/.test(key) ? Number(key) - 1 : -1;
+  return n >= 0 && n < options.length ? n : -1;
+}
+
+// when: "just now", "5 min ago", "Tue 14:02", "3 Nov".
+export function when(iso: string | undefined, now: number): string {
+  const t = ms(iso);
+  if (!t) return '';
+  const d = Math.max(0, now - t) / 1000;
+  if (d < 60) return 'just now';
+  if (d < 3600) return `${Math.floor(d / 60)} min ago`;
+  if (d < 86400) return `${Math.floor(d / 3600)} h ago`;
+  const dt = new Date(t);
+  return d < 6 * 86400 ? dt.toLocaleString('en', { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : dt.toLocaleDateString('en', { day: 'numeric', month: 'short' });
+}
+
+// ---- state -----------------------------------------------------------------------------------------------------
+
+export const agents = $state({
+  list: [] as AgentMsg[], unread: 0, loaded: false,
+  inbox: false, // the inbox panel is open
+  queue: [] as string[], // messages shown full page, in the order they asked for it (pageOrder sorts them)
+  pinned: '', // the one opened by hand: shown first
+  now: Date.now(),
+});
+export const byMsgId = (id: string) => agents.list.find((m) => m.id === id);
+
+export async function loadAgentMsgs() {
+  try {
+    const r = await api('/api/agent/messages', { timeout: 8000, raw: true });
+    agents.list = normList(r.messages);
+    agents.unread = typeof r.unread === 'number' ? r.unread : unreadCount(agents.list);
+    agents.loaded = true; agents.now = Date.now();
+    agents.queue = agents.queue.filter((id) => byMsgId(id));
+  } catch { /* an older Orbit, or no permission: no inbox */ }
+}
+
+// onAgentEvent: the live "agentmsg" event — one message (new, answered, dismissed) or nothing (bulk change: refetch).
+export function onAgentEvent(data: unknown) {
+  const m = normMsg(data);
+  if (!m) { loadAgentMsgs(); return; }
+  const was = byMsgId(m.id);
+  agents.now = Date.now();
+  agents.list = upsert(agents.list, m);
+  agents.unread = unreadCount(agents.list);
+  if (wantsPage(m, was, agents.now) && !agents.queue.includes(m.id)) agents.queue = [...agents.queue, m.id];
+}
+
+// showMsg: a message full page (from the inbox, or the "agent:<id>" intent of a toast or the island).
+export async function showMsg(id: string) {
+  if (!byMsgId(id)) await loadAgentMsgs();
+  const m = byMsgId(id);
+  if (!m) return false;
+  agents.pinned = id;
+  if (!agents.queue.includes(id)) agents.queue = [...agents.queue, id];
+  if (!m.read && !waiting(m, Date.now())) markRead([id]);
+  return true;
+}
+// leavePage: off the full page (it stays in the inbox as it is).
+export function leavePage(id: string) {
+  agents.queue = agents.queue.filter((x) => x !== id);
+  if (agents.pinned === id) agents.pinned = '';
+}
+export const leaveAll = () => { agents.queue = []; agents.pinned = ''; };
+
+const put = (m: AgentMsg | null) => { if (m) { agents.list = upsert(agents.list, m); agents.unread = unreadCount(agents.list); } return m; };
+export const answerMsg = async (id: string, answer: string) => put(normMsg(await post(`/api/agent/messages/${enc(id)}/answer`, { answer })));
+export const dismissMsg = async (id: string) => put(normMsg(await post(`/api/agent/messages/${enc(id)}/dismiss`)));
+export async function markRead(ids?: string[]) {
+  const before = agents.list;
+  agents.list = agents.list.map((m) => (!ids || ids.includes(m.id) ? { ...m, read: true } : m));
+  agents.unread = unreadCount(agents.list);
+  try { await post('/api/agent/messages/read', ids ? { ids } : {}); } catch (e) { agents.list = before; agents.unread = unreadCount(before); throw e; }
+}
+export async function deleteMsg(id: string) {
+  const before = agents.list;
+  agents.list = agents.list.filter((m) => m.id !== id);
+  agents.unread = unreadCount(agents.list);
+  leavePage(id);
+  try { await api(`/api/agent/messages/${enc(id)}`, { method: 'DELETE' }); } catch (e) { agents.list = before; agents.unread = unreadCount(before); throw e; }
+}
+
+// ---- live sessions (docs/PROTOCOL.md 42): agents Orbit heard from through hooks or MCP — "Running now" ----
+export type SessionState = 'idle' | 'working' | 'needs' | 'done';
+// A step: a tool that ran (its one line: the command, the file) or what the user asked (PROTOCOL 42.4).
+export interface SessionStep { at: string; kind: 'tool' | 'prompt'; tool: string; text: string }
+export interface AgentSession { id: string; agent: string; project: string; state: SessionState; detail: string; source: 'hook' | 'mcp'; started: string; updated: string; steps: SessionStep[] }
+const SSTATES = ['idle', 'working', 'needs', 'done'];
+// normSteps: a session's steps as Orbit sends them (oldest first) → well-formed ones, at most 20.
+export function normSteps(v: unknown): SessionStep[] {
+  return (Array.isArray(v) ? v : []).flatMap((x): SessionStep[] => {
+    const s = x as Record<string, unknown> | null;
+    if (!s || typeof s !== 'object' || (s.kind !== 'tool' && s.kind !== 'prompt')) return [];
+    const step = { at: time(s.at), kind: s.kind, tool: str(s.tool, 80), text: str(s.text, 160) } as SessionStep;
+    return step.kind === 'prompt' && !step.text ? [] : [step];
+  }).slice(-20);
+}
+// stepLine: one step as the timeline shows it.
+export function stepLine(s: SessionStep): string {
+  if (s.kind === 'prompt') return `You: ${s.text}`;
+  return s.text ? `${s.tool || 'Tool'} · ${s.text}` : s.tool || 'Tool';
+}
+// normSession: one session as Orbit sends it → a well-formed AgentSession, or null.
+export function normSession(v: unknown): AgentSession | null {
+  const s = v as Record<string, unknown> | null;
+  if (!s || typeof s !== 'object' || typeof s.id !== 'string' || !s.id) return null;
+  return {
+    id: s.id, agent: str(s.agent, 80) || 'An agent', project: str(s.project, 80), state: SSTATES.includes(s.state as string) ? (s.state as SessionState) : 'working',
+    detail: str(s.detail, 200), source: s.source === 'mcp' ? 'mcp' : 'hook', started: time(s.started), updated: time(s.updated) || new Date(0).toISOString(),
+    steps: normSteps(s.steps),
+  };
+}
+// sortSessions: needs you first, then working, ready, done; the latest first within each.
+const SRANK: Record<SessionState, number> = { needs: 0, working: 1, idle: 2, done: 3 };
+export const normSessions = (v: unknown): AgentSession[] => (Array.isArray(v) ? v : []).map(normSession).filter((s): s is AgentSession => !!s)
+  .sort((a, b) => SRANK[a.state] - SRANK[b.state] || ms(b.updated) - ms(a.updated) || (a.id < b.id ? -1 : 1));
+// sessionLabel: the chip on a "Running now" row.
+export function sessionLabel(s: AgentSession): { text: string; tone: Tone } {
+  switch (s.state) {
+    case 'needs': return { text: 'Needs you', tone: 'wait' };
+    case 'working': return { text: 'Working', tone: 'info' };
+    case 'idle': return { text: 'Ready', tone: 'muted' };
+    default: return { text: 'Done', tone: 'ok' };
+  }
+}
+export const needsCount = (l: AgentSession[]) => l.filter((s) => s.state === 'needs').length;
+
+export const sessions = $state({ list: [] as AgentSession[], loaded: false });
+export async function loadSessions() {
+  try {
+    const r = await api('/api/agent/sessions', { timeout: 8000, raw: true });
+    sessions.list = normSessions(r.sessions); sessions.loaded = true;
+  } catch { /* an older Orbit: no live sessions */ }
+}
+// onSessionsEvent: the live "agentsessions" event carries the whole list, without the steps (they stay on the PC):
+// a row keeps the steps it had, and the list is read again shortly for the new ones.
+let stepsTimer: ReturnType<typeof setTimeout> | undefined;
+export function onSessionsEvent(data: unknown) {
+  sessions.list = keepSteps(normSessions(data), sessions.list); sessions.loaded = true;
+  clearTimeout(stepsTimer);
+  stepsTimer = setTimeout(loadSessions, 600);
+}
+// keepSteps: a session without steps (from the live event) keeps the steps it had.
+export const keepSteps = (next: AgentSession[], prev: AgentSession[]): AgentSession[] =>
+  next.map((s) => (s.steps.length ? s : { ...s, steps: prev.find((p) => p.id === s.id)?.steps ?? [] }));
+export async function forgetSession(id: string) {
+  const before = sessions.list;
+  sessions.list = sessions.list.filter((s) => s.id !== id);
+  try { await api(`/api/agent/sessions/${enc(id)}`, { method: 'DELETE' }); } catch (e) { sessions.list = before; throw e; }
+}
+
+// ---- settings (Settings → Notes → For AI agents) ----
+export type Questions = 'auto' | 'orbit'; // who asks the agents' questions: Forge when installed (auto), or always Orbit
+export interface AgentSettings {
+  calls: boolean; priority: boolean; bypass: boolean; // calls ring as priority calls unless priority is off; bypass = alarm mode
+  questions: Questions;
+  quiet: Quiet; muted: string[]; fullPage: boolean; // when agents stay quiet, who always does, alerts and calls over everything
+  quietPriority: boolean; // priority calls still ring in quiet hours, a pause and gaming mode
+  gaming: Gaming; // gaming mode: agents stay quiet, only priority calls ring
+  quietNow: boolean; quietUntil?: string; gamingNow: boolean; // read-only: what is on right now
+  known: string[]; // read-only: the agents that wrote, newest first
+}
+export type Gaming = { auto: boolean; on: boolean; until?: string };
+export type GamingPatch = { auto?: boolean; on?: boolean; hours?: number };
+export type AgentSettingsPatch = Partial<Pick<AgentSettings, 'calls' | 'priority' | 'bypass' | 'questions' | 'quiet' | 'muted' | 'fullPage' | 'quietPriority'>> & { gaming?: GamingPatch };
+const names = (v: unknown) => (Array.isArray(v) ? v.filter((n): n is string => typeof n === 'string' && !!n.trim()) : []);
+// normSettings: an older Orbit sends only the call members: no quiet time, nobody muted, no gaming mode.
+export const normSettings = (r: any): AgentSettings => ({
+  calls: r?.calls === true, priority: r?.priority === true, bypass: r?.bypass === true, questions: r?.questions === 'orbit' ? 'orbit' : 'auto',
+  quiet: normQuiet(r?.quiet), muted: names(r?.muted), fullPage: r?.fullPage === true, quietPriority: r?.quietPriority !== false,
+  gaming: { auto: r?.gaming?.auto === true, on: r?.gaming?.on === true, until: time(r?.gaming?.until) || undefined },
+  quietNow: r?.quietNow === true, quietUntil: time(r?.quietUntil) || undefined, gamingNow: r?.gamingNow === true, known: names(r?.known),
+});
+export const agentSettings = async () => normSettings(await api('/api/agent/settings', { timeout: 8000 }));
+export const putAgentSettings = async (s: AgentSettingsPatch) => normSettings(await api('/api/agent/settings', { method: 'PUT', body: s }));
+
+// ---- the AI agent connection (docs/PROTOCOL.md 40): Orbit's MCP server, allowed once, revocable ----
+export type AgentLink = { connected: boolean; addedAt?: string; pending?: { request: string; at: string } };
+export const normLink = (r: any): AgentLink => {
+  const out: AgentLink = { connected: r?.connected === true };
+  if (out.connected && time(r?.addedAt)) out.addedAt = r.addedAt;
+  if (typeof r?.pending?.request === 'string' && r.pending.request) out.pending = { request: r.pending.request, at: time(r.pending.at) };
+  return out;
+};
+export const agentLink = $state<{ v: AgentLink }>({ v: { connected: false } });
+export async function loadAgentLink() {
+  try { agentLink.v = normLink(await api('/api/agentlink', { timeout: 8000 })); } catch { /* an older agent */ }
+}
+/** The live stream: hello.agentLink and the "agentlink" event. */
+export function onAgentLinkEvent(type: string, data: any) {
+  if (type === 'agentlink') agentLink.v = normLink(data);
+  else if (type === 'hello' && data && 'agentLink' in data) agentLink.v = normLink(data.agentLink);
+}
+export async function answerAgentLink(request: string, allow: boolean) {
+  await post(`/api/agentlink/pending/${enc(request)}`, { allow });
+  await loadAgentLink();
+}
+export async function revokeAgentLink() {
+  await api('/api/agentlink', { method: 'DELETE' });
+  await loadAgentLink();
+}
+
+// ---- presence (docs/PRESENCE.md): is the user at this PC; the desk benchmark ----
+export type Presence = { atPC: boolean; confident: boolean; reason: string; idleSec: number; calibrated: boolean };
+export type DeskPrint = { mean: number; sd: number; min: number; max: number; n: number; bt: boolean; at: string };
+export const presence = async (): Promise<{ presence: Presence; desk: Record<string, DeskPrint> }> =>
+  api('/api/presence', { timeout: 15000 });
+/** Shows "Put your phone next to your PC" on the island and measures for ~20 s. */
+export const calibratePresence = async (): Promise<{ saved: Record<string, { name: string; dbm: number; band: number; bluetooth: boolean }> }> =>
+  api('/api/presence/calibrate', { method: 'POST', body: {}, timeout: 60000 });

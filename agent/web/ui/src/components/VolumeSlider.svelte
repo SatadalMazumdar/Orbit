@@ -1,0 +1,52 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<script lang="ts">
+  // Volume: mute toggle + a real slider (native range input, so keys and screen readers work). Moves at once
+  // (optimistic), sends at most every 200 ms while dragging and the final value on release.
+  import Icon from './Icon.svelte';
+  import { nameOf } from '../lib/devices';
+  import { run } from '../lib/store.svelte';
+  import type { Device } from '../lib/types';
+
+  let { d }: { d: Device } = $props();
+  let drag = $state<number | null>(null), sent = 0, t = 0;
+  const level = $derived(drag ?? Math.max(0, Math.min(100, Math.round(d.volume?.level ?? 0))));
+  const muted = $derived(!!d.volume?.muted);
+
+  function input(e: Event) {
+    drag = Number((e.currentTarget as HTMLInputElement).value);
+    clearTimeout(t);
+    const go = () => { sent = Date.now(); run(d, 'volume_set', { value: drag }, { quiet: true }); };
+    if (Date.now() - sent > 200) go(); else t = window.setTimeout(go, 200);
+  }
+  function change(e: Event) {
+    clearTimeout(t);
+    const v = Number((e.currentTarget as HTMLInputElement).value);
+    run(d, 'volume_set', { value: v }, { quiet: true });
+    setTimeout(() => (drag = null), 50);
+  }
+</script>
+
+<div class="vol" class:muted>
+  <button type="button" class="ib press" class:on={muted} aria-pressed={muted} onclick={() => run(d, muted ? 'mute_off' : 'mute_on', {}, { quiet: true })}
+    aria-label={muted ? `Unmute ${nameOf(d)}` : `Mute ${nameOf(d)}`} title={muted ? 'Unmute' : 'Mute'}>
+    <Icon name={muted ? 'mute' : level < 40 ? 'volume_down' : 'volume_up'} />
+  </button>
+  <input type="range" min="0" max="100" step="1" value={level} oninput={input} onchange={change} style:--v={`${level}%`}
+    aria-label={`Volume of ${nameOf(d)}`} aria-valuetext={`${level}%${muted ? ', muted' : ''}`} />
+  <span class="vv">{level}</span>
+</div>
+
+<style>
+  .vol { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: var(--r-card); background: var(--raised); }
+  input { flex: 1; appearance: none; height: 28px; background: transparent; cursor: pointer; }
+  input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--text) var(--v), var(--line) var(--v)); }
+  input::-webkit-slider-thumb {
+    appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: var(--text); border: 0;
+    box-shadow: 0 2px 8px #0006; transition: transform var(--dur-bouncy) var(--ease-bouncy);
+  }
+  input:active::-webkit-slider-thumb { transform: scale(1.25); }
+  input:focus-visible { outline: none; }
+  input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--live); outline-offset: 2px; }
+  .muted input::-webkit-slider-runnable-track { background: linear-gradient(90deg, var(--faint) var(--v), var(--line) var(--v)); }
+  .vv { width: 26px; text-align: right; font-size: var(--fs-meta); color: var(--muted); }
+</style>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Orbit" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/orbit_window_bg</item>
+        <item name="android:colorAccent">@color/orbit_window_fg</item>
+    </style>
+    <!-- share sheet / clipboard tile: no window of their own, the Compose sheet brings its scrim -->
+    <style name="Theme.Orbit.Translucent" parent="Theme.Orbit">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

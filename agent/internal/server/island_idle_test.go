@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"orbit/internal/model"
+	"orbit/internal/platform"
+)
+
+// The idle island: the next event, a phone's battery, devices online, else the date.
+func TestIslandIdle(t *testing.T) {
+	now := time.Date(2026, 11, 18, 10, 0, 0, 0, time.Local)
+	date := platform.IdleDate(now) // "Wed 18 Nov"
+	if date != "Wed 18 Nov" {
+		t.Fatalf("date %q", date)
+	}
+	ev := func(title string, in, long time.Duration) model.CalendarEvent {
+		return model.CalendarEvent{ID: title, Title: title, Start: now.Add(in), End: now.Add(in + long)}
+	}
+	phone := model.Device{ID: "p1", Name: "Pixel 8", Kind: "phone", Source: "report", Online: true, Battery: &model.Battery{Level: 82}}
+	pc := model.Device{ID: "pc1", Name: "Desk", Kind: "desktop", Source: "agent", Agent: true, Online: true}
+	self := model.Device{ID: "self1", Kind: "laptop", Source: "self", Online: true, Battery: &model.Battery{Level: 5}}
+	off := model.Device{ID: "p2", Name: "Old", Kind: "phone", Source: "report", Battery: &model.Battery{Level: 50}}
+	cases := []struct {
+		name       string
+		evs        []model.CalendarEvent
+		devs       []model.Device
+		title, sub string
+	}{
+		{"nothing: the date, the island adds Nothing playing", nil, nil, date, ""},
+		{"soon", []model.CalendarEvent{ev("Standup", 25*time.Minute, 15*time.Minute)}, []model.Device{self, phone},
+			"Standup in 25 min", date + " · Pixel 8 82%"},
+		{"later today", []model.CalendarEvent{ev("Review", 3*time.Hour, time.Hour)}, nil, "Review at 13:00", date},
+		{"running", []model.CalendarEvent{ev("1:1", -10*time.Minute, time.Hour)}, nil, "1:1 now", date},
+		{"over and all-day ones are skipped", []model.CalendarEvent{ev("Done", -2*time.Hour, time.Hour), ev("Holiday", -time.Hour, 24*time.Hour),
+			ev("Lunch", 2*time.Hour, time.Hour)}, nil, "Lunch at 12:00", date},
+		{"tomorrow is not shown", []model.CalendarEvent{ev("Flight", 20*time.Hour, time.Hour)}, nil, date, ""},
+		{"battery and devices online", nil, []model.Device{off, phone, pc, self}, date, "Pixel 8 82% · 2 devices online"},
+		{"devices online only", nil, []model.Device{pc, self, off}, date, "1 device online"},
+	}
+	for _, c := range cases {
+		got := islandIdle(now, c.evs, c.devs)
+		if got.Title != c.title || got.Sub != c.sub {
+			t.Errorf("%s: %q / %q, want %q / %q", c.name, got.Title, got.Sub, c.title, c.sub)
+		}
+	}
+	long := ev(strings.Repeat("Quarterly planning ", 4), 5*time.Minute, time.Hour)
+	if got := islandIdle(now, []model.CalendarEvent{long}, nil); len([]rune(got.Title)) > 28+len(" in 5 min") {
+		t.Fatalf("long title not cut: %q", got.Title)
+	}
+	phone.Battery.Charging = true
+	if got := idleBattery([]model.Device{phone}); got != "Pixel 8 82%, charging" {
+		t.Fatalf("charging %q", got)
+	}
+}
+
+// Files dropped on a device's circle go there; a card says how it went.
+func TestIslandDropFiles(t *testing.T) {
+	f := newFeat(t, nil)
+	stubDisk(t, 100<<30, new([]string))
+	f.srv.reg.AddReport(model.Report{ID: "phone1", Name: "Pixel", Kind: "phone"})
+	if got := islandDevices(f.srv.SendTargets()); len(got) != 1 || got[0].ID != "phone1" || got[0].Name != "Pixel" || got[0].Kind != "phone" {
+		t.Fatalf("drop targets %+v", got)
+	}
+	p := filepath.Join(t.TempDir(), "report.pdf")
+	os.WriteFile(p, []byte("x"), 0o600)
+	f.srv.islandDropFiles("phone1", []string{p})
+	cards := f.srv.Cards()
+	if len(cards) != 1 || cards[0].ID != "drop:phone1" || cards[0].Title != "Sent to Pixel" || cards[0].Text != "report.pdf" || cards[0].Accent != "" {
+		t.Fatalf("cards %+v", cards)
+	}
+	waitUntil(t, func() bool {
+		m, _ := f.srv.inbox.take("phone1", f.now)
+		return len(m) == 1 && m[0].Type == model.MsgShare
+	})
+	f.srv.islandDropFiles("phone1", []string{filepath.Dir(p)}) // a folder goes as its files (PROTOCOL 43.3)
+	if c := f.srv.Cards()[0]; c.Title != "Sent to Pixel" || c.Accent != "" {
+		t.Fatalf("folder card %+v", c)
+	}
+	waitUntil(t, func() bool {
+		m, _ := f.srv.inbox.take("phone1", f.now)
+		var b model.ShareBody
+		return len(m) == 1 && json.Unmarshal(m[0].Body, &b) == nil && b.Rel == "report.pdf" && b.Count == 1 && b.Folder != ""
+	})
+	f.srv.islandDropFiles("phone1", []string{t.TempDir()}) // an empty folder
+	if c := f.srv.Cards()[0]; c.Title != "Couldn't send to Pixel" || c.Accent != "bad" || !strings.Contains(c.Text, "no files") {
+		t.Fatalf("failed card %+v", c)
+	}
+	f.srv.islandDropFiles("phone9", []string{p}) // not paired
+	if c := f.srv.Cards(); c[len(c)-1].Accent != "bad" {
+		t.Fatalf("unpaired %+v", c)
+	}
+}
+
+func TestDropCards(t *testing.T) {
+	if got := dropWhat([]string{"/a/report.pdf", "/a/b.png", "/a/c.txt"}); got != "report.pdf + 2 more" {
+		t.Fatalf("what %q", got)
+	}
+	now := time.Now()
+	c := dropResultCard("drop:x", "Pixel", "a + 2 more", 3, 2, errors.New("b.png: larger than 512 MB\nc.txt: can't be read"), now)
+	if c.Title != "Sent 2 of 3 to Pixel" || c.Text != "b.png: larger than 512 MB" || c.Accent != "bad" || !c.Until.After(now) {
+		t.Fatalf("partial %+v", c)
+	}
+}
+
+// The battery ring's devices: phones first, then this PC (a laptop), other PCs, accessories; offline, hidden and
+// battery-less devices left out (docs/SYNC.md 2e).
+func TestIslandBatteries(t *testing.T) {
+	bat := func(l int, ch bool) *model.Battery { return &model.Battery{Level: l, Charging: ch} }
+	devs := []model.Device{
+		{ID: "buds", Name: "Buds Pro", Kind: "headphones", Source: "accessory", ParentID: "p1", Online: true, Battery: bat(40, false)},
+		{ID: "self1", Name: "MY-LAPTOP", Kind: "laptop", Source: "self", Battery: bat(130, true)},
+		{ID: "pc2", Name: "Studio", Kind: "laptop", Source: "agent", Agent: true, Online: true, Battery: bat(70, false)},
+		{ID: "p1", Name: "Pixel 8", Kind: "phone", Source: "report", Online: true, Battery: bat(82, false)},
+		{ID: "p2", Name: "Old", Kind: "phone", Source: "report", Battery: bat(50, false)}, // offline
+		{ID: "p3", Name: "Hidden", Kind: "phone", Source: "report", Online: true, Hidden: true, Battery: bat(9, false)},
+		{ID: "pc3", Name: "Desk", Kind: "desktop", Source: "agent", Agent: true, Online: true}, // no battery
+	}
+	got := islandBatteries(devs)
+	want := []platform.IslandBattery{{ID: "p1", Name: "Pixel 8", Kind: "phone", Level: 82},
+		{ID: "self1", Name: "This PC", Kind: "pc", Level: 100, Charging: true},
+		{ID: "pc2", Name: "Studio", Kind: "pc", Level: 70},
+		{ID: "buds", Name: "Buds Pro", Kind: "accessory", Level: 40}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+	if len(islandBatteries(nil)) != 0 {
+		t.Fatal("no devices, no rings")
+	}
+}

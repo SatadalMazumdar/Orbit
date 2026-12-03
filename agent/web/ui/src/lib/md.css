@@ -1,0 +1,62 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Rendered Markdown (lib/markdown.ts output) — shared by the Notes reading view and agent messages. */
+/* rendered Markdown: a comfortable measure (the column is ~70 characters wide), clear rhythm between blocks */
+.md { font-size: 16px; line-height: 1.7; overflow-wrap: break-word; color: color-mix(in srgb, var(--text) 92%, var(--bg)); }
+@media (max-width: 480px) { .md { font-size: 15px; line-height: 1.65; } }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { color: var(--text); text-wrap: balance; }
+.md h1 { font-size: 1.9em; line-height: 1.2; font-weight: 680; letter-spacing: -.022em; margin: 1.3em 0 .55em; }
+.md h2 { font-size: 1.4em; line-height: 1.3; font-weight: 640; letter-spacing: -.014em; margin: 1.7em 0 .5em; padding-bottom: .3em; border-bottom: 1px solid var(--line); }
+.md h3 { font-size: 1.15em; line-height: 1.35; font-weight: 620; margin: 1.5em 0 .4em; }
+.md h4, .md h5, .md h6 { font-size: 1em; font-weight: 620; margin: 1.3em 0 .3em; }
+.md h6 { color: var(--muted); }
+.md p { margin: 0 0 .9em; text-wrap: pretty; }
+.md strong { font-weight: 640; color: var(--text); }
+.md ul, .md ol { margin: 0 0 .9em; padding-left: 1.6em; }
+.md li { margin: .2em 0; padding-left: .15em; }
+.md li > ul, .md li > ol { margin: .2em 0 .2em; }
+.md li::marker { color: var(--faint); }
+.md li.task { list-style: none; margin-left: -1.5em; display: flex; gap: .6em; align-items: flex-start; flex-wrap: wrap; }
+.md li.task > input {
+  appearance: none; flex: none; width: 1.05em; height: 1.05em; margin: .34em 0 0; border-radius: .3em; border: 1.5px solid var(--faint); background: transparent; cursor: pointer;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out; display: grid; place-content: center;
+}
+.md li.task > input:hover { border-color: var(--live); }
+.md li.task > input:checked { background: var(--live); border-color: var(--live); }
+.md li.task > input:checked::after { content: ''; width: .52em; height: .28em; border: solid var(--bg); border-width: 0 0 2px 2px; transform: translateY(-.06em) rotate(-45deg); }
+.md li.task > span { flex: 1; min-width: 0; }
+.md li.task > ul, .md li.task > ol { flex-basis: 100%; margin-left: 1.5em; }
+.md li.task.done > span { color: var(--faint); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--faint) 60%, transparent); }
+.md a { color: var(--live); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--live) 35%, transparent); text-underline-offset: 3px; border-radius: 3px; }
+.md a:hover { text-decoration-color: currentColor; }
+.md a.wl.missing { color: var(--muted); text-decoration-style: dotted; text-decoration-color: var(--faint); }
+.md a.tag { display: inline-block; padding: 0 .55em; border-radius: 999px; background: color-mix(in srgb, var(--live) 13%, transparent); font-size: .82em; line-height: 1.7; text-decoration: none; }
+.md a.tag:hover { background: color-mix(in srgb, var(--live) 22%, transparent); }
+.md code { font: .86em ui-monospace, 'Cascadia Mono', 'Cascadia Code', Consolas, monospace; padding: .15em .4em; border-radius: 5px; background: var(--raised); }
+.md pre { position: relative; margin: 0 0 1.1em; padding: 14px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); overflow-x: auto; line-height: 1.55; scrollbar-width: thin; }
+.md pre[data-lang] { padding-top: 30px; }
+.md pre[data-lang]::before { content: attr(data-lang); position: absolute; top: 8px; left: 16px; font: 500 11px var(--font); letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
+.md pre code { padding: 0; background: none; font-size: 13.5px; }
+.md blockquote { margin: 0 0 1.1em; padding: .1em 0 .1em 1.1em; border-left: 3px solid var(--line); color: var(--muted); }
+.md blockquote > :last-child { margin-bottom: 0; }
+.md blockquote.callout { --cc: var(--live); border: 0; border-left: 3px solid var(--cc); background: color-mix(in srgb, var(--cc) 8%, var(--surface)); border-radius: 4px 12px 12px 4px; padding: .75em 1.1em; color: inherit; }
+.md blockquote.callout .ct { font-weight: 640; color: color-mix(in srgb, var(--cc) 70%, var(--text)); margin-bottom: .3em; }
+.md blockquote.callout .ct:last-child { margin-bottom: 0; }
+.md blockquote.c-note, .md blockquote.c-info, .md blockquote.c-abstract, .md blockquote.c-summary, .md blockquote.c-todo { --cc: hsl(215 85% 58%); }
+.md blockquote.c-warning, .md blockquote.c-caution, .md blockquote.c-attention, .md blockquote.c-question, .md blockquote.c-faq, .md blockquote.c-help { --cc: var(--warn); }
+.md blockquote.c-danger, .md blockquote.c-error, .md blockquote.c-bug, .md blockquote.c-failure, .md blockquote.c-fail, .md blockquote.c-missing { --cc: var(--danger); }
+.md blockquote.c-quote, .md blockquote.c-cite, .md blockquote.c-example { --cc: var(--muted); }
+.md hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
+.md mark { background: color-mix(in srgb, var(--warn) 34%, transparent); color: inherit; border-radius: 3px; padding: .05em .15em; }
+.md del { color: var(--faint); }
+.md img { max-width: 100%; height: auto; border-radius: 12px; margin: .5em 0; border: 1px solid var(--line); }
+.md .tbl { overflow-x: auto; margin: 0 0 1.1em; border: 1px solid var(--line); border-radius: 12px; scrollbar-width: thin; }
+.md table { border-collapse: collapse; width: 100%; font-size: .9em; line-height: 1.5; }
+.md th, .md td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--line); }
+.md th + th, .md td + td { border-left: 1px solid var(--line); }
+.md tbody tr:last-child td { border-bottom: 0; }
+.md th { background: var(--surface); font-weight: 600; color: var(--text); white-space: nowrap; }
+.md tbody tr:hover td { background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.md .a-center { text-align: center; }
+.md .a-right { text-align: right; }

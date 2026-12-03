@@ -1,0 +1,456 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Every permission below says why Orbit holds it. Optional modules (Calls, Notifications) ask for theirs only
+         when the user turns the module on (OrbitRepository.permissionsFor). -->
+
+    <!-- Talk to the user's own PCs (Tailscale or the home network). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Know when the network / Tailscale VPN changes, to reconnect at once. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Wi-Fi signal and (optional) name in this phone's status; "still on the home Wi-Fi" for left-behind alerts. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Battery of connected earbuds / headphones, this phone's Bluetooth name (PCs use it to tell when the
+         phone is connected to them), left-behind alerts on disconnect. BLUETOOTH is the Android 11-and-older form. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Optional: the Wi-Fi name (Android requires location for it) and where an accessory was left behind (Find). -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Optional, asked separately: left-behind alerts record the spot when earbuds / the watch disconnect while
+         Orbit is in the background. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- "Run in background": the foreground service holding one long-poll connection to the user's PC
+         (type specialUse, explained on the service below). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Restart the background connection after a reboot / app update (only when "Run in background" is on). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- The service notification, find-my-phone, received links / files, call and consent notifications. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Settings → "Unrestricted battery": lets find-my-phone and sends arrive while the phone sleeps. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Find my phone vibrates with the ring. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Find my phone: the ring keeps playing with the screen off (held only while ringing, at most 30 s). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- PROTOCOL 19.6: full-screen "Desk PC wants to send an SMS / call …" confirm, and a call ringing on the
+         user's other phone (Notification.CallStyle). -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+    <!-- Calls module (off by default, asked when turned on): share this phone's calls and texts with the user's own
+         PCs / phones, and let them answer, decline, hang up, dial (with consent) and reply by SMS. -->
+    <!-- Incoming texts → shown on the PC; the threads for SMS reply; send the reply the user typed on the PC. -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- Ringing / in call / ended, so the PC can show the call. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- The caller's number while ringing (Android only gives it with this permission). -->
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <!-- "Call" from the PC (after consent unless the PC is paired and the click was local). -->
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- Answer / decline / hang up from the PC or the other phone. -->
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <!-- Caller names, and "call mom" from the PC's palette. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- PROTOCOL 25.1, opt-in "Show my calendar on my PCs": the next 24 h of events go to your paired PCs. Asked only
+         when that switch is turned on. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
+    <!-- No REQUEST_INSTALL_PACKAGES: Orbit doesn't install anything, not even its own updates (removed in 4.7). -->
+
+    <!-- Plain Bluetooth tags (docs/PHONE-LINK.md 5). A tag is picked in the system's CompanionDeviceManager dialog,
+         so Orbit never scans itself: no BLUETOOTH_SCAN, no location for it. BLUETOOTH_CONNECT (above) talks to the
+         tag (ring, battery). -->
+    <!-- Lets the system keep Orbit running while an associated tag is nearby, so its connection survives. -->
+    <uses-permission android:name="android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND" />
+    <!-- Android 12+: the system tells Orbit when an associated tag comes into or goes out of range (left-behind
+         and "Last seen" without Orbit polling). -->
+    <uses-permission android:name="android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE" />
+
+    <!-- Do Not Disturb sync (docs/SYNC.md 3): lets Orbit appear under Settings → Do Not Disturb access, so the user can
+         let Do Not Disturb follow their PC (a paired PC's DND switch for this phone). A normal permission: Android grants nothing until the user allows it there.
+         (The flashlight uses CameraManager.setTorchMode, which needs no CAMERA permission.) -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+
+    <!-- PROTOCOL 29 phone ↔ PC media, each asked only when first needed: the mic for "Use as PC microphone" (and,
+         with the system's screen-capture consent, "Play on <PC> speakers", which records what this phone plays); the
+         camera when a paired PC's dashboard asks and the user allows it. Each running link is a foreground service of
+         its own type with a notification and Stop. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <!-- Optional "Send new screenshots to <PC>" (off by default): notices new images in a Screenshots folder. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Optional "Share photos with <PC>" (off by default): a paired PC's dashboard browses this phone's photos and
+         videos (PROTOCOL 45). READ_MEDIA_IMAGES above covers the photos; this adds the videos. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+
+    <!-- Removed in Orbit 3: READ_LOGS + SYSTEM_ALERT_WINDOW (background clipboard reader), BLUETOOTH_ADMIN and
+         FOREGROUND_SERVICE_CONNECTED_DEVICE (Bluetooth data transport, parked). No QUERY_ALL_PACKAGES: the
+         <queries> below list exactly what Orbit looks for. -->
+
+    <!-- tablets without a SIM still install -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- Adding a Bluetooth tag uses the companion device dialog; phones without it still install (no tag pairing). -->
+    <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
+
+    <queries>
+        <!-- excluded-apps picker -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- earbuds / watch companion apps -->
+        <package android:name="com.realme.link" />
+        <package android:name="com.heytap.headset" />
+        <package android:name="com.oplus.melody" />
+        <package android:name="com.android.vending" />
+        <!-- "Open Tailscale" on Home / Settings → Connections -->
+        <package android:name="com.tailscale.ipn" />
+        <!-- "Find" on a Find Hub tag opens Google's Find Hub (docs/PHONE-LINK.md 5) -->
+        <package android:name="com.google.android.apps.adm" />
+        <!-- PROTOCOL 22.3: the system media output switcher (else Bluetooth settings) -->
+        <intent>
+            <action android:name="android.settings.panel.action.MEDIA_OUTPUT" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".OrbitApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/full_backup_content"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="Orbit"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Orbit">
+
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:enableOnBackInvokedCallback="true"
+            tools:targetApi="33"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- orbit://pair?v=2&... (QR contents). Not BROWSABLE: web pages can't fire it; it only ever opens the
+                 confirm dialog (PROTOCOL 19.2). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="orbit" android:host="pair" />
+            </intent-filter>
+            <!-- v2 UX app shortcuts (long-press the launcher icon) -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- v2 UX: runs a Quick action from shortcuts, tiles and the Quick widget (auth / hold / Undo / result) -->
+        <activity
+            android:name=".quick.QuickActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/Theme.Orbit.Translucent" />
+
+        <!-- The one Orbit widget (OrbitWidget, resizable: one device's ring + primary action up to every device). The v2
+             "control" and "quick" widgets are folded into it (REDESIGN §3); their providers are gone. -->
+        <receiver android:name=".widget.StatusWidgetReceiver" android:exported="true" android:label="Orbit">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/status_widget_info" />
+        </receiver>
+        <!-- Widget pack (widget/PackWidgets.kt): small single-purpose widgets next to the resizable one -->
+        <receiver android:name=".widget.BatteryOrbitReceiver" android:exported="true" android:label="Orbit · Battery orbit">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wm_battery_orbit_info" />
+        </receiver>
+        <receiver android:name=".widget.BatteryBarsReceiver" android:exported="true" android:label="Orbit · Battery bars">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wm_battery_bars_info" />
+        </receiver>
+        <receiver android:name=".widget.NowPlayingReceiver" android:exported="true" android:label="Orbit · Now playing">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wm_now_playing_info" />
+        </receiver>
+        <receiver android:name=".widget.TickerReceiver" android:exported="true" android:label="Orbit · Ticker">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wm_ticker_info" />
+        </receiver>
+        <receiver android:name=".widget.ClockReceiver" android:exported="true" android:label="Orbit · Clock &amp; devices">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wm_clock_info" />
+        </receiver>
+        <receiver android:name=".widget.PowerPadReceiver" android:exported="true" android:label="Orbit · Power pad">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wm_power_pad_info" />
+        </receiver>
+        <receiver android:name=".widget.QuickPinsReceiver" android:exported="true" android:label="Orbit · Quick pins">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wm_quick_pins_info" />
+        </receiver>
+        <receiver android:name=".widget.AccessoriesReceiver" android:exported="true" android:label="Orbit · Accessories">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wm_accessories_info" />
+        </receiver>
+        <receiver android:name=".widget.FindReceiver" android:exported="true" android:label="Orbit · Find">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wm_find_info" />
+        </receiver>
+        <receiver android:name=".widget.VolumeReceiver" android:exported="true" android:label="Orbit · PC volume">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wm_volume_info" />
+        </receiver>
+
+        <!-- PROTOCOL 15: screen control of a PC (keeps streaming across rotation). Its own task (taskAffinity,
+             singleTask): Orbit and the screen are two Recents entries, and Orbit's icon / notifications open Orbit
+             while a screen runs. Picture-in-picture: Home or "Open Orbit" keep the screen in a small window. -->
+        <activity
+            android:name=".ui.ScreenActivity"
+            android:exported="false"
+            android:taskAffinity="${applicationId}.screen"
+            android:launchMode="singleTask"
+            android:autoRemoveFromRecents="true"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- PROTOCOL 15: biometric step for widget/notification power actions when "Lock Orbit" covers them -->
+        <activity
+            android:name=".lock.AuthActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Orbit.Translucent" />
+
+        <!-- Send to device: text, links, files from the Android share sheet -->
+        <activity
+            android:name=".share.ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Orbit.Translucent">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- PROTOCOL 19.6: consent for SMS / calls requested by another device -->
+        <!-- PROTOCOL 32: the full-screen left-behind alert (lock screen, screen on) -->
+        <activity
+            android:name=".find.LeftBehindActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Orbit" />
+
+        <!-- docs/NOTES.md 6 "calls": an agent's call, full screen like a phone call (lock screen, screen on) -->
+        <activity
+            android:name=".agent.AgentCallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Orbit" />
+
+        <activity
+            android:name=".tel.ConsentActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Orbit" />
+
+        <!-- PROTOCOL 29.5: "<PC> wants to use your microphone / camera" (Allow / Deny / Always allow), the screen-capture
+             consent for "Play on PC speakers". Not exported. -->
+        <activity
+            android:name=".medialink.MediaConsentActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/Theme.Orbit" />
+
+        <!-- A PC asked to delete photos (PROTOCOL 45.4): shows Android's own trash confirmation, nothing else -->
+        <activity
+            android:name=".medialink.PhotoDeleteActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Orbit.Translucent" />
+
+        <!-- "Send clipboard": a transparent window Android requires to read the clipboard; opened only by the user
+             (Quick Settings tile, the service notification's button, a shortcut) -->
+        <activity
+            android:name=".share.ClipboardActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Orbit.Translucent" />
+
+        <service
+            android:name=".share.ClipboardTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_clipboard"
+            android:label="Send clipboard"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="false" />
+        </service>
+
+        <!-- PROTOCOL 31.2 "Screenshot PC": the tile grabs the last-used PC; its long-press (QS_TILE_PREFERENCES)
+             opens the PC picker, which only grabs on a tap -->
+        <service
+            android:name=".quick.PcShotTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_camera"
+            android:label="Screenshot PC"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="false" />
+        </service>
+        <activity
+            android:name=".quick.PcShotActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Orbit.Translucent">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+        </activity>
+
+
+
+
+        <!-- Background connection ("Run in background", on by default, Settings can turn it off): specialUse because no
+             other type fits a long-poll to the user's own PC; its ongoing notification says what it is doing. It also hosts
+             the phone link's small HTTPS server for paired phones (docs/PHONE-LINK.md 1), only while it runs. -->
+        <service
+            android:name=".service.OrbitService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps one long-poll connection to the user's own PC (over Tailscale or the home network) so that find-my-phone rings, links, files and clipboard the user sends from their other devices arrive while the app is closed. When the user turns on the optional Calls module it also reports this phone's call state to the user's own PCs so they can show and answer the call. When the user pairs another of their own phones, this phone also accepts the clipboard, files, screenshots and sync messages that phone sends, over an encrypted connection limited to that paired phone; one phone never controls another." />
+        </service>
+
+        <!-- PROTOCOL 29.5: one foreground service per running phone ↔ PC media link, each with its notification + Stop. -->
+        <service
+            android:name=".medialink.MicLinkService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+        <service
+            android:name=".medialink.ListenLinkService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <service
+            android:name=".medialink.SpeakersLinkService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+        <service
+            android:name=".medialink.CameraLinkService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
+
+        <service
+            android:name=".notify.OrbitNotificationListener"
+            android:exported="true"
+            android:label="Orbit notification sync"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <receiver android:name=".service.BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver android:name=".find.BluetoothReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- left-behind geofence exits (PROTOCOL 12) -->
+        <receiver android:name=".find.GeofenceReceiver" android:exported="false" />
+
+        <!-- Android 12+: presence of associated Bluetooth tags (docs/PHONE-LINK.md 5). Only the system can bind it. -->
+        <service
+            android:name=".tags.TagPresenceService"
+            tools:targetApi="31"
+            android:exported="true"
+            android:permission="android.permission.BIND_COMPANION_DEVICE_SERVICE">
+            <intent-filter>
+                <action android:name="android.companion.CompanionDeviceService" />
+            </intent-filter>
+        </service>
+
+        <receiver android:name=".notify.ActionReceiver" android:exported="false" />
+        <!-- PROTOCOL 25.2/25.3: timer notification buttons, phase-end alarm, focus auto-end -->
+        <receiver android:name=".timers.TimerReceiver" android:exported="false" />
+
+        <!-- Phone link: Allow / Deny of an "ask" request from a paired phone, left-behind Ring / Snooze buttons -->
+        <receiver android:name=".phonelink.PhoneLinkReceiver" android:exported="false" />
+
+        <!-- PROTOCOL 14: incoming SMS → `sms`; per-part results of SMS sent for another device -->
+        <receiver
+            android:name=".tel.SmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".tel.SmsSentReceiver" android:exported="false" />
+
+        <!-- received files on Android 8-9 (Android 10+ uses MediaStore Downloads/Orbit) -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+        </provider>
+
+    </application>
+</manifest>

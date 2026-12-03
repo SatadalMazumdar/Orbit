@@ -1,0 +1,23 @@
+{
+  "name": "orbit-dashboard",
+  "private": true,
+  "version": "3.0.0",
+  "type": "module",
+  "description": "Orbit PC dashboard (Svelte 5). Built into ../static, which the Go agent embeds.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@tsconfig/svelte": "^5.0.8",
+    "@types/node": "^26.6.6",
+    "svelte": "^5.57.3",
+    "svelte-check": "^4.7.8",
+    "typescript": "~5.9",
+    "vite": "^8.3.5",
+    "vitest": "^5.1.0"
+  }
+}

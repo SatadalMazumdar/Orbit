@@ -1,0 +1,38 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+dist/
+agent/cmd/orbit/rsrc_*.syso
+
+# generated binaries and demo media (rebuilt by build.sh / demo scripts)
+agent/orbit.exe
+demo/clips/
+demo/build/
+demo/*.mp4
+demo/trailer/*.wav
+
+# Signing material never belongs in the repo (CONTRIBUTING.md: "Signing your own builds").
+# Release update key (Ed25519), Authenticode, Android keystores, Apple certificates and profiles.
+*.key
+*.pem
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+keystore.properties
+*.mobileprovision
+*.provisionprofile
+*.cer
+*.certSigningRequest
+update-ed25519*
+.orbit-signing/
+
+# Local working notes, agent tooling and the code graph (never part of the project)
+.scratch/
+.claude/
+graphify-out/

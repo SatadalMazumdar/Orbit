@@ -1,0 +1,10 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+# Release signing: never in the repo (see app/build.gradle.kts)
+*.jks
+*.keystore
+keystore.properties

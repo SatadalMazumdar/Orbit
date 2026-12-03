@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- window background before Compose draws (DESIGN light bg; values-night: dark bg) -->
+    <color name="orbit_window_bg">#FFFFFFFF</color>
+    <color name="orbit_window_fg">#FF09090B</color>
+</resources>

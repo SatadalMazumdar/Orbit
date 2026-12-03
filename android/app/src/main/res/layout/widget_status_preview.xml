@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget picker preview (Android 12+) of the Orbit status widget -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="vertical"
+    android:padding="12dp"
+    tools:ignore="HardcodedText,ContentDescription,UseAppTint">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="26dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="sans-serif-medium" android:text="Orbit" android:textColor="@color/orbit_text" android:textSize="13sp" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp" android:text="4/4 online" android:textColor="@color/orbit_muted" android:textSize="12sp" />
+        <ImageView android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_refresh" android:tint="@color/orbit_muted" android:importantForAccessibility="no" android:layout_marginEnd="6dp" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="26dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <ImageView android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_pc" android:tint="@color/orbit_muted" android:importantForAccessibility="no" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:maxLines="1" android:text="Desk PC" android:textColor="@color/orbit_text" android:textSize="13sp" />
+        <ImageView android:layout_width="7dp" android:layout_height="7dp" android:src="@drawable/widget_dot" android:tint="@color/orbit_ok" android:importantForAccessibility="no" android:layout_marginStart="6dp" />
+        <TextView android:layout_width="34dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:gravity="end" android:maxLines="1" android:text="AC" android:textColor="@color/orbit_muted" android:textSize="12sp" />
+        <FrameLayout android:layout_width="36dp" android:layout_height="3dp" android:layout_marginStart="6dp">
+            <ImageView android:layout_width="36dp" android:layout_height="3dp" android:src="@drawable/widget_bar" android:scaleType="fitXY" android:tint="@color/orbit_line" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <ImageView android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_ethernet" android:tint="@color/orbit_muted" android:importantForAccessibility="no" android:layout_marginStart="8dp" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="26dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <ImageView android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_laptop" android:tint="@color/orbit_muted" android:importantForAccessibility="no" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:maxLines="1" android:text="Laptop" android:textColor="@color/orbit_text" android:textSize="13sp" />
+        <ImageView android:layout_width="7dp" android:layout_height="7dp" android:src="@drawable/widget_dot" android:tint="@color/orbit_ok" android:importantForAccessibility="no" android:layout_marginStart="6dp" />
+        <TextView android:layout_width="34dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:gravity="end" android:maxLines="1" android:text="64%" android:textColor="@color/orbit_text" android:textSize="12sp" />
+        <FrameLayout android:layout_width="36dp" android:layout_height="3dp" android:layout_marginStart="6dp">
+            <ImageView android:layout_width="36dp" android:layout_height="3dp" android:src="@drawable/widget_bar" android:scaleType="fitXY" android:tint="@color/orbit_line" android:importantForAccessibility="no" />
+            <ImageView android:layout_width="23dp" android:layout_height="3dp" android:src="@drawable/widget_bar" android:scaleType="fitXY" android:tint="@color/orbit_text" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <ImageView android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_wifi" android:tint="@color/orbit_muted" android:importantForAccessibility="no" android:layout_marginStart="8dp" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="26dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <ImageView android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_phone" android:tint="@color/orbit_muted" android:importantForAccessibility="no" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:maxLines="1" android:text="Pixel 8" android:textColor="@color/orbit_text" android:textSize="13sp" />
+        <ImageView android:layout_width="7dp" android:layout_height="7dp" android:src="@drawable/widget_dot" android:tint="@color/orbit_ok" android:importantForAccessibility="no" android:layout_marginStart="6dp" />
+        <TextView android:layout_width="34dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:gravity="end" android:maxLines="1" android:text="81%" android:textColor="@color/orbit_text" android:textSize="12sp" />
+        <FrameLayout android:layout_width="36dp" android:layout_height="3dp" android:layout_marginStart="6dp">
+            <ImageView android:layout_width="36dp" android:layout_height="3dp" android:src="@drawable/widget_bar" android:scaleType="fitXY" android:tint="@color/orbit_line" android:importantForAccessibility="no" />
+            <ImageView android:layout_width="29dp" android:layout_height="3dp" android:src="@drawable/widget_bar" android:scaleType="fitXY" android:tint="@color/orbit_text" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <ImageView android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_wifi" android:tint="@color/orbit_muted" android:importantForAccessibility="no" android:layout_marginStart="8dp" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="26dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <ImageView android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_headphones" android:tint="@color/orbit_muted" android:importantForAccessibility="no" android:layout_marginStart="12dp" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:maxLines="1" android:text="Galaxy Buds2 Pro" android:textColor="@color/orbit_text" android:textSize="13sp" />
+        <ImageView android:layout_width="7dp" android:layout_height="7dp" android:src="@drawable/widget_dot" android:tint="@color/orbit_ok" android:importantForAccessibility="no" android:layout_marginStart="6dp" />
+        <TextView android:layout_width="34dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:gravity="end" android:maxLines="1" android:text="70%" android:textColor="@color/orbit_text" android:textSize="12sp" />
+        <FrameLayout android:layout_width="36dp" android:layout_height="3dp" android:layout_marginStart="6dp">
+            <ImageView android:layout_width="36dp" android:layout_height="3dp" android:src="@drawable/widget_bar" android:scaleType="fitXY" android:tint="@color/orbit_line" android:importantForAccessibility="no" />
+            <ImageView android:layout_width="25dp" android:layout_height="3dp" android:src="@drawable/widget_bar" android:scaleType="fitXY" android:tint="@color/orbit_text" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <ImageView android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_bluetooth" android:tint="@color/orbit_muted" android:importantForAccessibility="no" android:layout_marginStart="8dp" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Package auth holds the authenticated peer of a request and per-device permissions (PROTOCOL 19).
+package auth
+
+import "context"
+
+// Permission names (PROTOCOL 19.5).
+const (
+	PermPower         = "power"
+	PermMedia         = "media"
+	PermRing          = "ring"
+	PermWake          = "wake"
+	PermNotify        = "notify"
+	PermClipboard     = "clipboard"
+	PermFiles         = "files"
+	PermTelephony     = "telephony"
+	PermLocation      = "location"
+	PermScenes        = "scenes"
+	PermRelay         = "relay"
+	PermScreenView    = "screen_view"
+	PermScreenControl = "screen_control"
+	PermCommands      = "commands" // run a saved command with its output sent back (PROTOCOL 28.1)
+	PermBridge        = "bridge"   // open a localhost port this PC shares (PROTOCOL 28.2)
+	PermMic           = "mic"      // a phone's microphone into this PC's virtual cable (PROTOCOL 29.1)
+	PermListen        = "listen"   // what this PC plays, on a phone (PROTOCOL 29.1)
+)
+
+// Decision is a permission value.
+type Decision string
+
+const (
+	Allow Decision = "allow"
+	Ask   Decision = "ask"
+	Deny  Decision = "deny"
+)
+
+// Peer is who made the request: a paired device, or the local dashboard session (Local).
+type Peer struct {
+	DeviceID string
+	Name     string
+	Kind     string
+	Local    bool
+	Perms    map[string]Decision
+}
+
+// Can reports the decision for perm. The local session may do everything; unknown perms are denied.
+func (p *Peer) Can(perm string) Decision {
+	if p == nil {
+		return Deny
+	}
+	if p.Local {
+		return Allow
+	}
+	if d, ok := p.Perms[perm]; ok {
+		return d
+	}
+	return Deny
+}
+
+type ctxKey struct{}
+
+// WithPeer attaches p to ctx.
+func WithPeer(ctx context.Context, p *Peer) context.Context {
+	return context.WithValue(ctx, ctxKey{}, p)
+}
+
+// FromContext returns the request's peer, or nil.
+func FromContext(ctx context.Context) *Peer { p, _ := ctx.Value(ctxKey{}).(*Peer); return p }
+
+// Consent asks the user at this PC whether peer may use perm (an "ask" decision). always = remember "allow".
+// The platform layer replaces it; the default denies.
+var Consent = func(peerName, perm, detail string) (allow, always bool) { return false, false }

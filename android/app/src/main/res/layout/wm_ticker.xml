@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ticker widget: cards (layout/wm_ticker_card) added at runtime, flipped every 3.5 s with a slide. -->
+<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wm_flipper"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:autoStart="true" android:flipInterval="3500"
+    android:inAnimation="@anim/wm_in" android:outAnimation="@anim/wm_out" />

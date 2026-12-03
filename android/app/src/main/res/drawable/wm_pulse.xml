@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Breathing "live" dot for widgets: the indeterminate ProgressBar of layout/wm_pulse cycles the level 0..10000..0,
+     which grows and fades the halo (scale) around a fixed core. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <scale android:scaleGravity="center" android:scaleWidth="100%" android:scaleHeight="100%">
+            <shape android:shape="oval"><solid android:color="#5534D399" /></shape>
+        </scale>
+    </item>
+    <item>
+        <inset android:inset="32%">
+            <shape android:shape="oval"><solid android:color="#FF34D399" /></shape>
+        </inset>
+    </item>
+</layer-list>

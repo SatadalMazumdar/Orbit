@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="status_widget_description">Your devices at a glance: rings and one-tap actions. Resize for one device or all</string>
+    <!-- app shortcuts (long-press the icon) -->
+    <string name="shortcut_lock_pc">Lock PC</string>
+    <string name="shortcut_lock_pc_long">Lock your main PC</string>
+    <string name="shortcut_goodnight">Goodnight</string>
+    <string name="shortcut_goodnight_long">Run the Goodnight scene</string>
+    <string name="shortcut_clip">Send clipboard</string>
+    <string name="shortcut_clip_long">Send the clipboard to all devices</string>
+    <string name="shortcut_ring_pc">Ring PC</string>
+    <string name="shortcut_ring_pc_long">Ring your main PC</string>
+    <!-- widget pack -->
+    <string name="wm_battery_orbit_description">Nested battery rings of your devices; the lowest one in the middle</string>
+    <string name="wm_battery_bars_description">Every battery as a bar, charging ones pulse</string>
+    <string name="wm_now_playing_description">What any device plays, live time and controls</string>
+    <string name="wm_ticker_description">One line that slides through alerts, media, batteries and network</string>
+    <string name="wm_clock_description">Live clock, the most important status and every device\'s ring</string>
+    <string name="wm_power_pad_description">Your main PC: lock, sleep, restart, shut down, wake, live countdown</string>
+    <string name="wm_quick_pins_description">Your pinned Quick actions and scenes</string>
+    <string name="wm_accessories_description">Bluetooth earbuds, mice and keyboards: battery and last seen</string>
+    <string name="wm_find_description">Radar and one-tap ring for your devices</string>
+    <string name="wm_volume_description">Your PC\'s volume gauge with − mute +</string>
+</resources>

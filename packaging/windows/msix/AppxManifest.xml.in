@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Orbit's Microsoft Store package (docs/WINDOWS-STORE.md). build.sh fills in the @…@ placeholders:
+  @IDENTITY@, @PUBLISHER@ and @PUBLISHER_NAME@ come from the Partner Center reservation (ORBIT_MSIX_IDENTITY,
+  ORBIT_MSIX_PUBLISHER, ORBIT_MSIX_PUBLISHER_NAME); @VERSION@ is VERSION as a.b.c.0; @ARCH@ is x64 or arm64.
+
+  Everything the direct download's self-installer does by hand (agent/internal/platform/install_windows.go) is
+  declared here instead, so Windows adds it on install and removes it on uninstall:
+    Run-key autostart            → desktop:StartupTask (user-switchable in Task Manager / Settings → Startup)
+    Start menu shortcut, Apps    → the package itself
+    tel: / callto: links         → uap:Protocol (Orbit.exe dial "<uri>")
+    toast AUMID + click activator → package identity + desktop:ToastNotificationActivation + com:ExeServer
+    Orbit.exe on PATH (mcp, CLI) → uap3:AppExecutionAlias orbit.exe
+    firewall rule (UAC, netsh)   → desktop2:FirewallRules (no interface or address scope exists; see the doc)
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 uap10 desktop desktop2 com rescap">
+
+  <Identity Name="@IDENTITY@" Publisher="@PUBLISHER@" Version="@VERSION@" ProcessorArchitecture="@ARCH@" />
+
+  <Properties>
+    <DisplayName>Orbit</DisplayName>
+    <PublisherDisplayName>@PUBLISHER_NAME@</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>A private remote for your own devices over Tailscale.</Description>
+  </Properties>
+
+  <Dependencies>
+    <!-- 19041 (Windows 10 2004): uap10:Parameters on the startup task -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Capabilities>
+    <!-- Restricted: a full-trust desktop app (Win32, tray, WebView2, named pipe, Tailscale CLI). -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+
+  <Applications>
+    <Application Id="Orbit" Executable="Orbit.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Orbit"
+        Description="A private remote for your own devices over Tailscale."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" ShortName="Orbit" />
+        <uap:SplashScreen Image="Assets\SplashScreen.png" />
+      </uap:VisualElements>
+
+      <Extensions>
+        <!-- Autostart in the tray, like the direct build's Run value (Parameters: start in the background). -->
+        <desktop:Extension Category="windows.startupTask" Executable="Orbit.exe" EntryPoint="Windows.FullTrustApplication"
+          uap10:Parameters="--background">
+          <desktop:StartupTask TaskId="OrbitStartup" Enabled="true" DisplayName="Orbit" />
+        </desktop:Extension>
+
+        <!-- tel: links: offered in Settings → Default apps; Windows asks before Orbit becomes the default. -->
+        <uap:Extension Category="windows.protocol" Executable="Orbit.exe" EntryPoint="Windows.FullTrustApplication"
+          uap10:Parameters="dial &quot;%1&quot;">
+          <uap:Protocol Name="tel">
+            <uap:DisplayName>Orbit phone link</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
+        <uap:Extension Category="windows.protocol" Executable="Orbit.exe" EntryPoint="Windows.FullTrustApplication"
+          uap10:Parameters="dial &quot;%1&quot;">
+          <uap:Protocol Name="callto">
+            <uap:DisplayName>Orbit phone link</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
+
+        <!-- `orbit mcp` for AI agents, `orbit notify`, `orbit send`… from any terminal. -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="Orbit.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="orbit.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+
+        <!-- Toast clicks (Answer/Decline, open a received file): the INotificationActivationCallback class the
+             running Orbit registers (agent/internal/platform/toast_windows.go toastCLSID). When Orbit isn't
+             running, Windows starts it with -ToastActivated (cmd/orbit/activation.go: a start in the tray). -->
+        <desktop:Extension Category="windows.toastNotificationActivation">
+          <desktop:ToastNotificationActivation ToastActivatorCLSID="7D2C9B1E-4A6F-4E83-9C55-0B1D2E3F4A61" />
+        </desktop:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="Orbit.exe" Arguments="-ToastActivated" DisplayName="Orbit notifications">
+              <com:Class Id="7D2C9B1E-4A6F-4E83-9C55-0B1D2E3F4A61" DisplayName="Orbit notification activator" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Extensions>
+    <!-- Inbound rules for the packaged Orbit.exe, added by Windows on install, removed on uninstall. They can't be
+         limited to the Tailscale adapter or to tailnet addresses (desktop2:Rule has no such attributes): Orbit
+         itself listens only on 127.0.0.1 and this PC's Tailscale addresses, and checks every peer with
+         `tailscale whois` (docs/WINDOWS-STORE.md, "Firewall"). Ports: agent/internal/platform/pkgfirewall.go. -->
+    <desktop2:Extension Category="windows.firewallRules">
+      <desktop2:FirewallRules Executable="Orbit.exe">
+        <!-- API and dashboard (model.DefaultPort). Private only: Tailscale marks its adapter private. -->
+        <desktop2:Rule Direction="in" IPProtocol="TCP" LocalPortMin="17800" LocalPortMax="17800" Profile="private" />
+        <!-- Home network transport and discovery (config.DefaultLANPort), opt-in; never on public networks. -->
+        <desktop2:Rule Direction="in" IPProtocol="TCP" LocalPortMin="17801" LocalPortMax="17801" Profile="domainAndPrivate" />
+        <desktop2:Rule Direction="in" IPProtocol="UDP" LocalPortMin="17801" LocalPortMax="17801" Profile="domainAndPrivate" />
+      </desktop2:FirewallRules>
+    </desktop2:Extension>
+  </Extensions>
+</Package>

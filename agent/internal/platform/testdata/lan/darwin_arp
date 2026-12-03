@@ -1,0 +1,4 @@
+? (192.168.1.1) at 3c:84:6a:12:34:56 on en0 ifscope [ethernet]
+? (192.168.1.23) at a:b:c:d:e:f on en0 ifscope [ethernet]
+? (10.0.0.1) at (incomplete) on en7 ifscope [ethernet]
+? (224.0.0.251) at 1:0:5e:0:0:fb on en0 ifscope permanent [ethernet]

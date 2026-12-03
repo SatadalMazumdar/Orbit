@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- docs/DESIGN.md tokens (dark); faint lifted to 4.5:1 (AA), see Palette -->
+<resources>
+    <color name="orbit_launcher_bg">#FFFAFAFA</color>
+    <color name="orbit_bg">#FF09090B</color>
+    <color name="orbit_panel">#FF18181B</color>
+    <color name="orbit_panel_hover">#FF1F1F23</color>
+    <color name="orbit_line">#FF27272A</color>
+    <color name="orbit_text">#FFFAFAFA</color>
+    <color name="orbit_muted">#FFA1A1AA</color>
+    <color name="orbit_faint">#FF808089</color>
+    <color name="orbit_ok">#FF22C55E</color>
+    <color name="orbit_warn">#FFEAB308</color>
+    <color name="orbit_bad">#FFF97316</color>
+    <color name="orbit_danger">#FFEF4444</color>
+    <color name="orbit_offline">#FF52525B</color>
+    <color name="orbit_widget_bg">#EB09090B</color>
+</resources>

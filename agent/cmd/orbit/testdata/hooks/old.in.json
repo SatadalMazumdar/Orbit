@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "\"C:\\Old Place\\Orbit.exe\" hook", "timeout": 120, "async": true },
+          { "type": "command", "command": "/opt/other/notify-me" }
+        ]
+      }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "/usr/bin/orbit hook", "async": true, "timeout": 30 } ] },
+      { "hooks": [ { "type": "command", "command": "/usr/bin/orbit hook --wait 5", "async": true } ] }
+    ]
+  }
+}

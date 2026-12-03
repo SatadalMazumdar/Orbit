@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- FileSaver before Android 10: <external files>/Download/Orbit -->
+    <external-files-path name="downloads" path="Download/Orbit/" />
+    <!-- PC screenshots before Android 10 (PROTOCOL 31): <external files>/Pictures/Orbit -->
+    <external-files-path name="pictures" path="Pictures/Orbit/" />
+    <files-path name="fallback" path="Orbit/" />
+    <!-- "Copy" of a received screenshot (PROTOCOL 31.4): the latest one only, on the clipboard -->
+    <cache-path name="clip" path="clip/" />
+    <!-- an image received by clipboard sync (PROTOCOL 41): the latest one only, on the clipboard -->
+    <cache-path name="clipimg" path="clipimg/" />
+</paths>
