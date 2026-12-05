@@ -22,11 +22,26 @@ var osPermPane = map[string]string{
 	"screen":        "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
 }
 
-// OpenOSPerm opens the System Settings pane where id is turned on.
+// OpenOSPerm opens the System Settings pane where id is turned on. While the permission is missing it first asks
+// macOS for it (AXIsProcessTrustedWithOptions with the prompt, CGRequestScreenCaptureAccess): that puts this exact
+// build of Orbit in the pane's list. Without it the list only has whatever an older build left there (ad-hoc
+// grants are tied to one binary), and turning that row on changes nothing.
 func OpenOSPerm(id string) error {
 	u, ok := osPermPane[id]
 	if !ok {
 		return ErrUnsupported
+	}
+	switch id {
+	case "accessibility":
+		loadLockFns()
+		if lockFns.axTrusted != nil && !lockFns.axTrusted() {
+			lockFns.asked = false // the user asked: register again even if a Lock already prompted this run
+			askAccessibility()
+		}
+	case "screen":
+		if loadCG() == nil && cg.preflight != nil && !cg.preflight() {
+			cg.request()
+		}
 	}
 	return OpenBrowser(u)
 }
