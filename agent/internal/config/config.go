@@ -87,6 +87,30 @@ type Config struct {
 	AgentCalls   AgentCalls    `json:"agentCalls"`            // AI agents escalating an unanswered question into a call (docs/NOTES.md 6)
 	Agents       AgentPrefs    `json:"agents,omitzero"`       // when AI agents stay quiet, and which ones always do (docs/NOTES.md 6)
 	MeetingWake  *MeetingWake  `json:"meetingWake,omitempty"` // wake me before meetings (PROTOCOL 39); nil = the defaults
+	// --- privacy mode and pausing Orbit (PROTOCOL 48) ---
+	Privacy Privacy `json:"privacy"`
+	// ScreenAdmin: phones and PCs viewing this screen see and control it as an administrator, through Orbit's
+	// elevated screen helper (PROTOCOL 48.4, Windows). The helper is set up once with the user's consent.
+	ScreenAdmin bool `json:"screenAdmin,omitempty"`
+	// --- end PROTOCOL 48 ---
+}
+
+// Privacy is privacy mode and the pause (PROTOCOL 48). Privacy mode keeps personal content off this PC's screen and
+// out of its event stream: phone notifications, texts, codes and clipboard previews don't pop up or reach the
+// dashboard while it's on. A pause turns Orbit off for a while: nothing pops up, rings or syncs, and paired devices
+// can't control this PC or reach it.
+type Privacy struct {
+	On          bool       `json:"on,omitempty"`          // turned on by hand: stays on until turned off
+	AutoOff     bool       `json:"autoOff,omitempty"`     // don't turn on by itself while this screen is shared (default: it does)
+	PausedUntil *time.Time `json:"pausedUntil,omitempty"` // Orbit is paused until then (nil = not paused)
+}
+
+// MaxPause is the longest pause.
+const MaxPause = 24 * time.Hour
+
+// Paused reports whether Orbit is paused at now.
+func (p Privacy) Paused(now time.Time) bool {
+	return p.PausedUntil != nil && now.Before(*p.PausedUntil)
 }
 
 // AgentCalls: what AI agents may do to reach the user by phone (docs/NOTES.md 6). Calls are on by default and ring

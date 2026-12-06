@@ -38,7 +38,7 @@ func parseShortcutID(id string) (kind, dev, arg string, ok bool) {
 		return "", "", "", false
 	}
 	switch id {
-	case "find", "lockall", "clip", "focus", "leave": // focus: PROTOCOL 25.3; leave: leaving now (leave.go)
+	case "find", "lockall", "clip", "focus", "leave", "privacy": // focus: PROTOCOL 25.3; leave: leaving now (leave.go); privacy: PROTOCOL 48
 		return id, "", "", true
 	}
 	kind, rest, found := strings.Cut(id, ":")
@@ -180,6 +180,8 @@ func (s *Server) RunHomeShortcut(id string) error {
 	case "focus": // PROTOCOL 25.3: a 25 min Pomodoro with focus on everywhere, or the end of it
 		s.ToggleFocus()
 		return nil
+	case "privacy": // PROTOCOL 48: privacy mode on or off by hand
+		return s.TogglePrivacy()
 	case "clip":
 		n, err := s.SendClipboardToPhones()
 		if err == nil && n == 0 {

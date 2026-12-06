@@ -299,7 +299,7 @@ export function describePin(r: DevRef, devs: Device[], selfId: string,
   else if (r.t === 'mirror' || r.t === 'phoneapp') { if (!canMirror(d)) disabled = `${name} isn’t an Android phone`; }
   else if (r.t === 'code' && !isPC(d, selfId)) disabled = `${name} isn’t a PC with Orbit`; // PROTOCOL 28.4: offline is fine, it wakes it
   else if (r.t !== 'act' && !(r.t === 'code' && offline) && !capsOf(d, selfId).has('screen')) disabled = `${name} can’t share its screen`;
-  else if (r.t !== 'act' && !o.screen) disabled = 'Turn on Screen view in Settings → Labs first';
+  else if (r.t !== 'act' && !o.screen) disabled = 'Turn on Screen view in Settings → Screen sharing first';
   const sub = d ? [name, unpaired(d) ? 'not paired' : offline ? (r.t === 'code' ? 'wakes it first' : 'offline') : ''].filter(Boolean).join(' · ') : o.loaded ? 'Device removed' : 'Loading…';
   return { label, short, sub, icon, hold: r.t === 'act' && HOLD_PIN.has(r.act), dev: d, offline, disabled };
 }

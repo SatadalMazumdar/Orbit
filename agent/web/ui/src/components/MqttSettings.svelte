@@ -49,7 +49,7 @@
     testing = true; testMsg = '';
     try {
       const r = await testMqtt(patchOf(f, st));
-      testOk = r.ok; testMsg = r.ok ? 'Connected. The broker took the user name and password.' : r.error || 'Couldn’t connect';
+      testOk = r.ok; testMsg = r.ok ? 'Connected. The broker accepted the user name and password.' : r.error || 'Couldn’t connect to the broker. Check the address and try again.';
     } catch (e) { testOk = false; testMsg = (e as Error).message; } finally { testing = false; }
   }
 </script>
@@ -60,10 +60,10 @@
     <div class="row"><Icon name="home" /><span class="grow">Home Assistant (MQTT)<small class:ok={line.tone === 'ok'} class:err={line.tone === 'err'}>{line.text}</small></span>
       <button type="button" class="switch" role="switch" aria-checked={st.enabled} aria-label="Home Assistant (MQTT)" disabled={busy}
         onclick={() => save({ enabled: !st!.enabled }, st!.enabled ? 'Home Assistant bridge off' : 'Home Assistant bridge on')}></button></div>
-    <div class="row"><span class="grow"><small>Shows your devices in Home Assistant (online, battery, now playing) and gives it buttons for {host.here}: lock, sleep, play/pause, next track, ring a phone, focus. Uses your own MQTT broker (Mosquitto add-on); nothing else leaves your network.</small></span></div>
+    <div class="row"><span class="grow"><small>Shows your devices in Home Assistant: online, battery and now playing. Adds buttons for {host.here}: lock, sleep, play/pause, next track, ring a phone and focus.</small><small>Uses your own MQTT broker, like the Mosquitto add-on. Nothing else leaves your network.</small></span></div>
     <form class="mf" onsubmit={submit}>
       <label><span>Broker</span><input class="input mono" bind:value={f.url} placeholder="mqtt://homeassistant.local:1883" autocomplete="off" spellcheck="false" maxlength="512" /></label>
-      {#if plainWithPassword(f, st.set)}<small class="plain" role="note">mqtt:// sends the user name and password unencrypted. Use mqtts:// unless the broker is only reachable on your own network.</small>{/if}
+      {#if plainWithPassword(f, st.set)}<small class="plain" role="note">mqtt:// sends the user name and password unencrypted. Use mqtts:// unless only your own network can reach the broker.</small>{/if}
       <label><span>User name</span><input class="input" bind:value={f.username} autocomplete="off" spellcheck="false" maxlength="256" /></label>
       <label><span>Password</span>
         <span class="pw">
@@ -73,7 +73,7 @@
         </span></label>
       {#if showCa}
         <label><span>CA certificate <small>(optional, PEM)</small></span>
-          <textarea class="input mono" rows="3" bind:value={f.ca} spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----  for a broker with its own certificate; empty = the system’s trusted roots"></textarea></label>
+          <textarea class="input mono" rows="3" bind:value={f.ca} spellcheck="false" placeholder="-----BEGIN CERTIFICATE----- for a broker with its own certificate. Leave empty to use the system’s trusted roots."></textarea></label>
       {/if}
       {#if dirty && err}<small class="err">{err}</small>{/if}
       {#if testMsg}<small class:ok={testOk} class:err={!testOk}>{testMsg}</small>{/if}
@@ -82,9 +82,9 @@
         <button class="btn sm primary press" disabled={busy || !dirty}>Save</button>
       </div>
     </form>
-    <div class="row"><Icon name="power" /><span class="grow">Allow power actions from Home Assistant<small>Adds Shut down and Restart buttons for {host.here}. Anyone who can publish to your broker could press them.</small></span>
+    <div class="row"><Icon name="power" /><span class="grow">Allow power actions from Home Assistant<small>Adds Shut down and Restart buttons for {host.here}. Anyone who can publish to your broker can press them.</small></span>
       <button type="button" class="switch" role="switch" aria-checked={st.powerActions} aria-label="Allow power actions from Home Assistant" disabled={busy}
-        onclick={() => save({ powerActions: !st!.powerActions }, st!.powerActions ? 'Power actions off for Home Assistant' : 'Home Assistant may shut down and restart')}></button></div>
+        onclick={() => save({ powerActions: !st!.powerActions }, st!.powerActions ? 'Home Assistant power actions off' : 'Home Assistant can shut down and restart')}></button></div>
   </div>
 {/if}
 

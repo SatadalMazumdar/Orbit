@@ -39,6 +39,10 @@ func (s *Server) ShowCard(c platform.IslandCard, on func(buttonID string)) {
 	if c.ID == "" || s.opt.Demo {
 		return
 	}
+	// PROTOCOL 48: a pause shows nothing but this screen's own screenshots; privacy mode keeps codes and orders off
+	if s.paused() && !strings.HasPrefix(c.ID, grabCardPrefix) || (c.Kind == "otp" || c.Kind == "delivery") && s.privacyOn() {
+		return
+	}
 	if len(c.Buttons) > 3 {
 		c.Buttons = c.Buttons[:3]
 	}

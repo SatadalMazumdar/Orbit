@@ -303,6 +303,9 @@ func (s *Server) deliver(m model.Msg, hop bool) { s.deliverFor(m, hop, 0) }
 // deliverFor is deliver with the time m waits in a phone's inbox (0 = by its type), here and at the agents it is
 // forwarded to.
 func (s *Server) deliverFor(m model.Msg, hop bool, ttl time.Duration) {
+	if s.paused() { // PROTOCOL 48: nothing goes out or is handled while Orbit is paused
+		return
+	}
 	self := s.cfg.ID()
 	if m.Type == model.MsgShare { // a device sharing a file it uploaded here: its target may fetch it (PROTOCOL 43.2)
 		var b model.ShareBody
@@ -443,17 +446,22 @@ func (s *Server) handle(m model.Msg) {
 			return
 		}
 		it := s.addFeed(m, b)
-		s.events.PublishPerm("notify", auth.PermNotify, it) // docs/V3-API.md 1
+		private := s.privacyOn() // PROTOCOL 48: kept in the feed, not streamed, no code or order card
+		if !private {
+			s.events.PublishPerm("notify", auth.PermNotify, it) // docs/V3-API.md 1
+		}
 		// an order on its way on the island (PROTOCOL 38); its live updates show only there, never as a toast.
 		// "In Orbit only" (PROTOCOL 33) keeps it off the island unless the app is allowed.
-		tracked := !s.keptInOrbit(b.Pkg) && s.deliveryCard(m.From, from, b, it.App)
+		tracked := !private && !s.keptInOrbit(b.Pkg) && s.deliveryCard(m.From, from, b, it.App)
 		if !(tracked && b.Live) && s.cfg.Get().Notify &&
 			!s.notifsElsewhere() && // another PC took notifications (PROTOCOL 26.4)
 			s.focusLetsApp(b.Pkg, it.App) && // during focus only the allowed apps (PROTOCOL 25.3)
 			s.popsUp(b.Pkg, b.Category, it.Title+"\n"+it.Text) { // the rest stays in Notifications (PROTOCOL 33)
 			s.notify(feedNote(from, it))
 		}
-		s.otpCard(cmp.Or(it.App, from), it.Title+"\n"+it.Text) // a one-time code on the island (PROTOCOL 27.2)
+		if !private {
+			s.otpCard(cmp.Or(it.App, from), it.Title+"\n"+it.Text) // a one-time code on the island (PROTOCOL 27.2)
+		}
 	case model.MsgNotificationActionResult: // PROTOCOL 47: the phone pressed (or couldn't press) what this PC asked
 		if m.To == s.cfg.ID() {
 			s.onNotifActionResult(m, from)
@@ -568,6 +576,10 @@ func (s *Server) setClipboard(text, title string) {
 }
 
 func (s *Server) notify(n platform.Note) {
+	if !n.Security && (s.paused() || s.privacyOn()) { // PROTOCOL 48: nothing pops up; security always shows
+		logf("notify: held back (privacy mode or paused)")
+		return
+	}
 	if !n.Security && s.dndQuiet() { // following another device's Do Not Disturb (docs/SYNC.md 4); security always shows
 		logf("notify: quiet (Do Not Disturb): %s", n.Title)
 		return

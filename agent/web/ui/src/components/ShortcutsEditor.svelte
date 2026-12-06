@@ -14,7 +14,8 @@
   import { DELAYS, cleanStep, sceneDevices, stepActs } from '../lib/scenes';
   import { SCENE_ICONS, builtins, isPinned, order, pin, pinnedApps, recentApps, setOrder, shortcutList, togglePin } from '../lib/shortcuts.svelte';
   import { devices, extra, loadScenes, mods, selfId } from '../lib/store.svelte';
-  import { reduced, toast } from '../lib/ui.svelte';
+  import { openSheet, reduced, toast } from '../lib/ui.svelte';
+  import { host } from '../lib/session.svelte';
   import type { Scene, SceneStep } from '../lib/types';
 
   let local = $state<Scene[] | null>(null), editing = $state(''), draft = $state<Scene | null>(null), busy = $state(false);
@@ -109,6 +110,7 @@
           {#if s.scene && isLocal(s.id)}
             <button type="button" class="ib sm press" onclick={() => edit(s.scene!)} aria-label={`Edit ${s.label}`}><Icon name="edit" size={15} /></button>
           {:else if !s.scene}
+            {#if s.id === 'privacy'}<button type="button" class="ib sm press" onclick={() => openSheet('settings', 'privacy')} aria-label="Privacy mode settings" title="Settings"><Icon name="settings" size={15} /></button>{/if}
             <button type="button" class="ib sm press" onclick={() => unpin(s.id)} aria-label={`Remove ${s.label}`}><Icon name="close" size={15} /></button>
           {/if}
         </li>
@@ -123,7 +125,7 @@
     </div>
     <div class="panel" id="se-panel" role="tabpanel" aria-labelledby={`se-t-${tab}`}>
       {#if tab === 'built'}
-        <p class="hint">Work across your devices.</p>
+        <p class="hint">Work across your devices.{#if builtins().some((b) => b.id === 'privacy')} Privacy mode works on {host.here}: <button type="button" class="link" onclick={() => openSheet('settings', 'privacy')}>Privacy mode settings</button>{/if}</p>
         <div class="add">
           {#each builtins() as b (b.id)}
             {@const on = isPinned(b.id)}
@@ -180,7 +182,7 @@
                   {/each}
                 </div>
               {/if}
-              {#if !screenOn}<p class="hint">Screen shortcuts work once Screen view is on in Settings → Labs.</p>{/if}
+              {#if !screenOn}<p class="hint">Screen shortcuts work once you turn on Screen view in Settings → Screen sharing.</p>{/if}
             {/if}
           {/if}
         {/if}
@@ -260,4 +262,6 @@
   .step .num { flex: 0 0 80px; }
   .n { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--raised); font-size: 11px; color: var(--muted); }
   .foot { gap: 8px; }
+  .link { color: var(--live); font-weight: 500; }
+  .link:hover { text-decoration: underline; }
 </style>

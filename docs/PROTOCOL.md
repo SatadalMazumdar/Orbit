@@ -1335,8 +1335,17 @@ Android 11+) and Google's `adb` from Android platform-tools on the PC — Orbit 
 `%ProgramFiles%\…\platform-tools`. It runs only these, with fixed arguments: `version`, `pair <host:port> <code>`,
 `connect <host:port>`, `disconnect <host:port>`, `devices -l`, `-s <serial> exec-out screenrecord …`,
 `-s <serial> shell pm path dev.orbit` (the APK's package), `-s <serial> shell CLASSPATH=<that path> app_process / dev.orbit.app.mirror.Injector`
-and `-s <serial> push <temp file in Orbit's data folder> /sdcard/Download/<name>` (a file dropped on the viewer, below).
-Nothing else, never an arbitrary shell command.
+and `-s <serial> push <temp file in Orbit's data folder> /sdcard/Download/<name>` (a file dropped on the viewer, below),
+plus `-s <serial> shell pkill screenrecord` (v4.9.1: a recorder left running by a cut stream holds the phone's
+encoder and makes the next one crash). Nothing else, never an arbitrary shell command.
+
+**Orbit's own adb server (v4.9.1).** Every command runs with `ANDROID_ADB_SERVER_PORT=15037`, so Orbit talks to an
+adb server of its own instead of the shared one on 5037. Any other adb client on the PC whose version differs —
+Android Studio, an older platform-tools on `PATH`, or an adb inside WSL (mirrored networking shares Windows'
+loopback) — kills the 5037 server it finds and starts its own, which dropped the phone's wireless connection right
+after it connected ("Connected" for a moment on the phone, then an error on the PC). Pairing is unaffected: both
+servers use the same `~/.android/adbkey`. If the connection still drops mid-stream (`device not found`, `daemon not
+running`), the stream connects again, up to 3 times in a row, and restarts input before it gives up.
 
 **Dashboard (local only).**
 - `GET /api/devices/{id}/adb` → `{"adb":"C:\\…\\adb.exe"|"","version":"…","serial":"100.64.100.21:41237"|"",
@@ -3249,3 +3258,90 @@ phone + notification key, not the feed id, so typed text survives the notificati
 under the item ("Reply sent", "<button>: done", "Sent to the phone, no answer yet", or the phone's error); after
 "no answer yet" the box stays locked with its text for 2 min. An SMS item that already
 offers the SMS conversation's own Reply (14) doesn't show its text-taking buttons again.
+
+## 48. Privacy mode and pausing Orbit (v4.9.1)
+
+### 48.1 Privacy mode
+
+Keeps personal content off this PC's screen and out of its event stream. While it's on:
+
+- phone notifications don't pop up as system notifications (`notify` drops everything but security notes);
+- a mirrored notification still lands in the feed but isn't published as the `notify` event (V3-API 1), so the
+  dashboard and other subscribers don't get it until they reload the feed;
+- one-time-code cards (27.2) and order cards (38) stay off the island.
+
+It's on when the user turns it on (`config.privacy.on`), and by itself while this screen is shared (unless
+`config.privacy.autoOff`): a paired device holds a streaming screen session here (15), or another app shares the
+screen. Windows looks at the visible top-level windows every 3 s for the small windows meeting apps and browsers
+show while sharing ("meet.google.com is sharing your screen.", Teams' "Sharing control bar", Zoom's share toolbar,
+Firefox's "Sharing Indicator"); other systems only see Orbit's own sessions. Turning privacy mode off by hand while
+the screen is shared also sets `autoOff`, so it stays off.
+
+### 48.2 Pausing Orbit
+
+`config.privacy.pausedUntil` (at most 24 h ahead) turns Orbit off until then. While paused:
+
+- every request from a paired device (phones, other PCs; `dev` / `devSoft` routes) gets
+  `503 {"error":"Orbit is paused on <PC> until 6:40 PM.","paused":true,"until":"<RFC 3339>"}` with `Retry-After`;
+- no message is delivered, forwarded or handled (10), so nothing syncs, rings or is sent out;
+- nothing pops up and no island card shows (except this PC's own screenshot cards), and Home Assistant actions (30)
+  are refused.
+
+The dashboard on this PC keeps working, so the user can resume. A pause ends by itself at `pausedUntil`.
+
+### 48.3 API (local dashboard only)
+
+- `GET /api/privacy` → `{"on":bool,"manual":bool,"auto":bool,"sharing":bool,"sharingWith":"Zoom"|"<device> through
+  Orbit"|"","paused":bool,"pausedUntil":"<RFC 3339>"|null}` — `on` is privacy mode now, `manual` turned on by hand,
+  `auto` turns on by itself while shared.
+- `PUT /api/privacy {"on"?:bool,"auto"?:bool}` → the same view.
+- `PUT /api/pause {"hours":1–24}` (or `"minutes"`) → the view; `DELETE /api/pause` resumes.
+- Event `privacy` (local session only) carries the view whenever it changes.
+- Home and island shortcut id `privacy` toggles privacy mode (SYNC 2b).
+
+### 48.4 Admin mode for screen sharing (Windows)
+
+Normally Orbit captures the screen and injects input as you, at medium integrity: windows running as administrator
+ignore remote input (UIPI) and UAC prompts on the secure desktop don't show up at all. **Admin mode** routes a control
+session's capture and input through Orbit's elevated screen helper, so a phone or PC that may control this screen
+also sees and answers admin windows and UAC prompts. Off by default; macOS, Linux and the Store build report
+`supported:false`.
+
+- **One-time setup, only on this PC.** Turning admin mode on the first time (dashboard → Settings → Screen sharing)
+  shows Windows' UAC prompt for `Orbit.exe screen-admin install`. It copies Orbit.exe to
+  `%ProgramFiles%\Orbit Screen Helper\OrbitScreenHelper.exe` (a folder only administrators can change, so the task
+  never runs a file your own programs could swap) and registers the scheduled task **"Orbit screen helper"**: no
+  trigger, runs `OrbitScreenHelper.exe screen-admin serve` as SYSTEM, and its security descriptor lets your account
+  (besides administrators) read and start it. No more prompts afterwards. After an Orbit update the helper keeps its
+  own version until admin mode is set up again (the wire protocol is versioned; a mismatch falls back, below).
+- **On demand.** A control session in admin mode makes Orbit run the task (`schtasks /run`). As SYSTEM in session 0 it
+  starts a copy of itself in the console session with its own token moved there (`WTSGetActiveConsoleSessionId`,
+  `DuplicateTokenEx`, `SetTokenInformation(TokenSessionId)`, `CreateProcessAsUser` on `winsta0\default`), inside a job
+  that ends it with the task. That copy follows the input desktop (`OpenInputDesktop` / `SetThreadDesktop`), so
+  capture and `SendInput` reach elevated windows, the UAC prompt and the sign-in screen. It exits after 2 minutes
+  without a connection.
+- **The channel.** `\\.\pipe\orbit-screen-admin-<session>`, created by the helper as the first instance, owned by
+  SYSTEM, open to SYSTEM and the signed-in user only (read and write, not create instances), local clients only. The
+  helper accepts only a process of that user in that session whose image is the Orbit.exe recorded at setup; Orbit
+  checks the pipe is owned by SYSTEM or Administrators before it sends anything. Requests are small binary frames:
+  hello (version), open a monitor, grab (changed 16-row stripes only), hide cursor, input.
+- **Sessions.** A control session (`POST /api/screen/session` with `control:true`, from a device allowed screen
+  control) starts in admin mode when admin mode is on and set up; its reply carries `"admin":bool` and
+  `GET /api/screen/info` carries `"admin":bool` (available). Admin sessions stream tiles / MJPEG, not H.264 (a video
+  stream for one answers 409 and the viewer uses the basic stream). Each admin session start is logged, and the
+  "Can see and control this screen" notice says "as administrator". If the helper can't start or stops, capture and
+  input fall back to the normal way (logged); the dashboard's view shows the last error.
+
+API:
+
+- `GET /api/screen/admin` (local dashboard only) → `{"supported":bool,"installed":bool,"on":bool,"error"?:string}`.
+- `PUT /api/screen/admin {"on":bool}` (local only) → the same view. `on:true` when the helper isn't set up shows the
+  UAC prompt on this PC and answers when it was answered (at most ~60 s; a later "Yes" still turns it on). Declined →
+  `on:false`, `error:"Windows didn't allow it: the permission prompt was declined"`. `on:false` turns admin mode off
+  (running sessions switch back at once) and keeps the helper set up.
+- `DELETE /api/screen/admin` (local only) → the view: admin mode off and the helper removed (one more UAC prompt).
+  `Orbit.exe uninstall` removes it too.
+- `POST /api/screen/admin/session?session=… {"on":bool}` (paired device, `screen_control` not denied, a control
+  session) → `{"admin":bool}`: admin mode on or off for that session. 409 `Turn on Admin mode once in Orbit on <PC>
+  (Settings → Screen sharing)` while it isn't on and set up. A running stream is handed over (the session stays) so
+  the viewer's next stream captures the other way; input switches at once.

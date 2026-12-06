@@ -830,6 +830,9 @@ func (b *mqttBridge) command(m mqtt.Message) {
 // haAction runs an action as Home Assistant through POST /api/devices/{id}/action's handler: the same routing,
 // validation and permission check (haPeer) as any other caller.
 func (s *Server) haAction(id, action string) (string, error) {
+	if s.paused() { // PROTOCOL 48: no control while Orbit is paused
+		return "", errors.New("Orbit is paused")
+	}
 	body, _ := json.Marshal(model.ActionRequest{Action: action})
 	ctx, cancel := context.WithTimeout(auth.WithPeer(context.Background(), haPeer()), haActionWait)
 	defer cancel()

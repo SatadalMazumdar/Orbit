@@ -50,7 +50,7 @@
   async function saveFolder(e: SubmitEvent) {
     e.preventDefault();
     const v = folderIn.trim();
-    if (v && !absPath(v)) { toast('A folder looks like C:\\Users\\you\\Pictures\\Screenshots', { error: true }); return; }
+    if (v && !absPath(v)) { toast('Enter a full folder path, like C:\\Users\\you\\Pictures\\Screenshots', { error: true }); return; }
     if (await put({ folder: v }, v ? 'Folder saved' : 'Back to the default folder')) editing = false;
   }
   const shown = $derived(st ? st.folder || st.defaultFolder : '');
@@ -59,17 +59,17 @@
 {#if pcs}
   <h3 class="label" id="s-pcshots">Screenshots from {host.here}</h3>
   <div class="group">
-    <div class="row"><Icon name="send" /><span class="grow">Send them to your devices<small>{pcShotHint(pcs)} go to the devices you pick, once each. Phones save them in Pictures/Orbit; PCs save them per their own Screenshots settings.</small></span>
+    <div class="row"><Icon name="send" /><span class="grow">Send them to my devices<small>{pcShotHint(pcs)} go to the devices you pick.</small><small>Phones save them in Pictures/Orbit. PCs follow their own screenshot settings.</small></span>
       <button type="button" class="switch" role="switch" aria-checked={pcs.on} aria-label="Send this PC's screenshots to your devices" disabled={!pcs.devices.length} onclick={togglePc}></button></div>
     {#if !pcs.devices.length}
-      <div class="row"><Icon name="qr" /><span class="grow"><small>Pair a phone or PC to send screenshots to it.</small></span></div>
+      <div class="row"><Icon name="qr" /><span class="grow"><small>Pair a phone or PC first to send screenshots to it.</small></span></div>
     {:else if pcs.on}
       {#each pcs.devices as d (d.id)}
         {@const on = pcs.targets.includes(d.id)}
         <div class="row"><Icon name={d.kind === 'pc' ? 'monitor' : 'phone'} /><span class="grow">{d.name}<small>{d.kind === 'pc' ? 'PC' : 'Phone'}</small></span>
           <button type="button" class="switch" role="switch" aria-checked={on} aria-label={`Send screenshots to ${d.name}`} onclick={() => toggleTarget(d.id)}></button></div>
         {#if on && d.status}
-          <div class="row warn"><Icon name="bell" /><span class="grow">{d.status}<small>{d.kind === 'pc' ? `Turn on “Screenshots from phones” in Orbit’s settings on ${d.name}.` : 'Turn on “Receive PC screenshots” in Orbit on the phone.'}</small></span></div>
+          <div class="row warn"><Icon name="bell" /><span class="grow">{d.status}<small>{d.kind === 'pc' ? `On ${d.name}, turn on “Screenshots from phones” in Orbit’s settings.` : 'On the phone, turn on “Receive PC screenshots” in Orbit.'}</small></span></div>
         {:else if on && d.error}
           <div class="row warn"><Icon name="bell" /><span class="grow">{d.error}</span></div>
         {/if}
@@ -81,12 +81,12 @@
 {#if st}
   <h3 class="label" id="s-shots">Screenshots from phones</h3>
   <div class="group">
-    <div class="row"><Icon name="image" /><span class="grow">Screenshots from phones<small>A screenshot you take on a phone shows up on {host.here} at once. Turn on “Send new screenshots to {host.here}” in Orbit on the phone.</small></span>
+    <div class="row"><Icon name="image" /><span class="grow">Get screenshots from phones<small>Screenshots you take on a phone show up on {host.here} right away.</small><small>On the phone, turn on “Send new screenshots to {host.here}” in Orbit.</small></span>
       <button type="button" class="switch" role="switch" aria-checked={st.on} aria-label="Screenshots from phones" onclick={() => st && put({ on: !st.on }, st.on ? 'Screenshots from phones off' : 'Screenshots from phones on')}></button></div>
     {#if st.on}
-      <div class="row"><Icon name="clipboard" /><span class="grow">Copy to the clipboard<small>Ready to paste.</small></span>
+      <div class="row"><Icon name="clipboard" /><span class="grow">Copy to the clipboard<small>Ready to paste right away.</small></span>
         <button type="button" class="switch" role="switch" aria-checked={st.clipboard} aria-label="Copy screenshots to the clipboard" onclick={() => st && put({ clipboard: !st.clipboard }, st.clipboard ? 'Screenshots aren’t copied' : 'Screenshots are copied')}></button></div>
-      <div class="row"><Icon name="download" /><span class="grow">Save them<small>In a folder on {host.here}.</small></span>
+      <div class="row"><Icon name="download" /><span class="grow">Save to a folder<small>Keeps each one in a folder on {host.here}.</small></span>
         <button type="button" class="switch" role="switch" aria-checked={st.save} aria-label="Save screenshots" onclick={() => st && put({ save: !st.save }, st.save ? 'Screenshots aren’t saved' : 'Screenshots are saved')}></button></div>
       {#if st.save}
         {#if editing}
@@ -99,7 +99,7 @@
         {:else}
           <div class="row"><Icon name="folder" /><span class="grow">Folder<small class="mono path" title={shown}>{shown || 'The default folder'}{isDefaultFolder(st) ? ' (default)' : ''}</small></span>
             <button type="button" class="btn sm press" onclick={() => { folderIn = st?.folder || ''; editing = true; }}>Change</button>
-            {#if !isDefaultFolder(st)}<button type="button" class="btn sm ghost press" onclick={() => put({ folder: '' }, 'Back to the default folder')}>Default</button>{/if}
+            {#if !isDefaultFolder(st)}<button type="button" class="btn sm ghost press" onclick={() => put({ folder: '' }, 'Back to the default folder')}>Use default</button>{/if}
           </div>
         {/if}
       {/if}

@@ -18,7 +18,7 @@
   async function add(e: SubmitEvent) {
     e.preventDefault();
     const ps = parsePorts(portIn);
-    if (!st || !ps?.length) return toast('A port is a number from 1 to 65535', { error: true });
+    if (!st || !ps?.length) return toast('Enter a port number from 1 to 65535', { error: true });
     if (await save({ bridgePorts: [...new Set([...st.bridgePorts, ...ps])] }, `Sharing localhost:${ps.join(', ')}`)) portIn = '';
   }
   const remove = (p: number) => st && save({ bridgePorts: st.bridgePorts.filter((x) => x !== p) }, `Stopped sharing localhost:${p}`);
@@ -27,7 +27,7 @@
 {#if st}
   <h3 class="label" id="s-dev">Developer</h3>
   <div class="group">
-    <div class="row"><Icon name="globe" /><span class="grow">Share local ports<small>Your other PCs may open these localhost ports of {host.here} (a dev server, say) — they ask first. Nothing else is reachable.</small></span></div>
+    <div class="row"><Icon name="globe" /><span class="grow">Share local ports<small>Your other PCs can open these localhost ports on {host.here}, like a dev server. They ask first, and nothing else is reachable.</small></span></div>
     {#each st.bridgePorts as p (p)}
       <div class="row"><span class="grow mono">localhost:{p}</span>
         <button type="button" class="ib press" aria-label={`Stop sharing localhost:${p}`} disabled={busy} onclick={() => remove(p)}><Icon name="close" size={16} /></button></div>
@@ -36,9 +36,9 @@
       <input class="input mono grow" bind:value={portIn} inputmode="numeric" maxlength="40" placeholder="Port, e.g. 3000" aria-label="Port to share" autocomplete="off" />
       <button class="btn sm press" disabled={busy || !portIn.trim()}><Icon name="plus" size={14} />Share</button>
     </form>
-    <div class="row"><Icon name="upload" /><span class="grow">Tell my phones when a download finishes<small>Watches your Downloads folder; only downloads that took 30 s or more.</small></span>
+    <div class="row" id="s-dev-downloads"><Icon name="upload" /><span class="grow">Tell my phones when a download finishes<small>Watches your Downloads folder for downloads that take 30 seconds or more.</small></span>
       <button type="button" class="switch" role="switch" aria-checked={st.watchDownloads} aria-label="Tell my phones when a download finishes" disabled={busy}
-        onclick={() => save({ watchDownloads: !st!.watchDownloads }, st!.watchDownloads ? 'Downloads watch off' : 'Downloads watch on')}></button></div>
+        onclick={() => save({ watchDownloads: !st!.watchDownloads }, st!.watchDownloads ? 'Download alerts off' : 'Download alerts on')}></button></div>
   </div>
 {/if}
 

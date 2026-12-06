@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Agents on other machines (docs/PROTOCOL.md 46): servers, cloud VMs, laptops of the same tailnet whose AI agents
-// reach the user through this PC. Settings → Notes → For AI agents lists them, adds one (a one-time code and the
+// reach the user through this PC. Settings → AI agents lists them, adds one (a one-time code and the
 // command to run there) and removes them.
 import { api } from './api';
 

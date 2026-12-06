@@ -52,7 +52,7 @@ describe('code: shortcut (wake to coding)', () => {
     expect(v.label).toBe('Wake Desk and open T3 Code');
     expect(v.icon).toBe('wake');
     expect(v.sub).toBe('Desk · wakes it first');
-    expect(describePin({ t: 'code', dev: 'desk', app: 'X' }, [desk], 'self', { screen: false, loaded: true }).disabled).toMatch(/Labs/);
+    expect(describePin({ t: 'code', dev: 'desk', app: 'X' }, [desk], 'self', { screen: false, loaded: true }).disabled).toMatch(/Screen sharing/);
     const phone = { id: 'p', name: 'Pixel', kind: 'phone', source: 'report', online: true } as Device;
     expect(describePin({ t: 'code', dev: 'p', app: 'X' }, [phone], 'self', { screen: true, loaded: true }).disabled).toMatch(/isn’t a PC/);
   });

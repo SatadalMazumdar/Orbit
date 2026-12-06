@@ -72,6 +72,7 @@ type Options struct {
 	WOL            func(mac, broadcast string) ([]string, error)          // default wol.Send
 	Client         *http.Client                                           // forwarding to other agents
 	Screen         Screen                                                 // capture + input (default: platform)
+	Admin          AdminHelper                                            // elevated screen helper, admin mode (default: platform)
 	HelloAvailable func() bool                                            // default platform.HelloAvailable
 	VerifyUser     func(message string) (bool, error)                     // Windows Hello; default platform.VerifyUser
 	Volume         VolumeControl                                          // default playback device (default: audio package)
@@ -205,6 +206,9 @@ func New(opt Options) *Server {
 	}
 	if opt.WOL == nil {
 		opt.WOL = wol.Send
+	}
+	if opt.Admin == nil {
+		opt.Admin = platformAdmin{}
 	}
 	if opt.Screen == nil {
 		opt.Screen = platformScreen{}
@@ -576,11 +580,12 @@ func (s *Server) Start(addr string) error {
 	s.linkStart()          // endpoint.json for Orbit's MCP server (agentlink.go)
 	if !s.opt.Demo {
 		go s.watch(ctx)
-		go s.watchSync(ctx)  // docs/SYNC.md 3 (sync.go)
-		go s.watchRules(ctx) // smart triggers, PROTOCOL 26 (rules.go)
-		go s.watchVault(ctx) // Orbit Notes sync, docs/NOTES.md 4 (vault_sync.go)
-		s.startMQTT(ctx)     // Home Assistant bridge, PROTOCOL 30 (mqtt_bridge.go)
-		dropUpdateStore()    // the old self-update store (update.go was removed in 4.7): nothing reads it any more
+		go s.watchSync(ctx)    // docs/SYNC.md 3 (sync.go)
+		go s.watchRules(ctx)   // smart triggers, PROTOCOL 26 (rules.go)
+		go s.watchPrivacy(ctx) // privacy mode and the pause, PROTOCOL 48 (privacy.go)
+		go s.watchVault(ctx)   // Orbit Notes sync, docs/NOTES.md 4 (vault_sync.go)
+		s.startMQTT(ctx)       // Home Assistant bridge, PROTOCOL 30 (mqtt_bridge.go)
+		dropUpdateStore()      // the old self-update store (update.go was removed in 4.7): nothing reads it any more
 		// resumed receives and the offline queue, PROTOCOL 43 (transfers.go)
 		go s.transfersLoop(ctx)
 	} else {

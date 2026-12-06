@@ -283,7 +283,7 @@ export async function forgetSession(id: string) {
   try { await api(`/api/agent/sessions/${enc(id)}`, { method: 'DELETE' }); } catch (e) { sessions.list = before; throw e; }
 }
 
-// ---- settings (Settings → Notes → For AI agents) ----
+// ---- settings (Settings → AI agents) ----
 export type Questions = 'auto' | 'orbit'; // who asks the agents' questions: Forge when installed (auto), or always Orbit
 export interface AgentSettings {
   calls: boolean; priority: boolean; bypass: boolean; // calls ring as priority calls unless priority is off; bypass = alarm mode

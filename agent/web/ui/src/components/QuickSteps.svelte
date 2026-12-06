@@ -26,12 +26,12 @@
     shortcut: { icon: 'sleep', title: 'Make a shortcut', hint: 'One tap for “Goodnight”: lock, mute, sleep.', go: 'Create' },
     remote: { icon: 'monitor', title: 'Use another PC from here', hint: 'Its whole screen, or just one app window.', go: 'Open' },
   });
-  const NEED: Record<string, string> = { phone: 'Pair your phone first.', pc: 'Pair another PC that runs Orbit first.', labs: 'Switch on Screen view in Settings → Labs.' };
-  const NEED_GO: Record<string, string> = { pc: 'Pair', labs: 'Labs' };
+  const NEED: Record<string, string> = { phone: 'Pair your phone first.', pc: 'Pair another PC that runs Orbit first.', labs: 'Turn on Screen view in Settings → Screen sharing.' };
+  const NEED_GO: Record<string, string> = { pc: 'Pair', labs: 'Turn on' };
 
   function act(s: StepState) {
     if (s.need === 'pc') return openSheet('settings', 'pair');
-    if (s.need === 'labs') return openSheet('settings', 'labs');
+    if (s.need === 'labs') return openSheet('settings', 'screen-view');
     switch (s.id) {
       case 'phone': return openSheet('settings', 'pair');
       case 'perms': markDone('perms'); return openSheet('settings', 'perms');

@@ -34,7 +34,7 @@
   let os = $state<OSPerm[] | null>(null);
   const loadOS = () => api('/api/os/perms').then((r) => (os = normOSPerms(r.perms))).catch(() => (os = []));
   async function openOS(p: OSPerm) {
-    try { await post(`/api/os/perms/${enc(p.id)}/open`, {}); toast(`Turn on Orbit under ${p.label}, then come back`); }
+    try { await post(`/api/os/perms/${enc(p.id)}/open`, {}); toast(`Turn on Orbit under ${p.label}, then come back here`); }
     catch (e) { toast((e as Error).message, { error: true }); }
   }
   const done = () => markDone('perms');
@@ -65,7 +65,7 @@
   <div class="group">
     {#each os as p (p.id)}
       <div class="row"><Icon name={OS_ICON[p.id] || 'shield'} />
-        <span class="grow"><b>{p.label}</b><small>{p.why}{p.granted ? '' : `. ${host.here} hasn’t allowed it yet.`}</small></span>
+        <span class="grow"><b>{p.label}</b><small>{p.why}{p.granted ? '' : `. Not allowed on ${host.here} yet.`}</small></span>
         {#if p.granted}<span class="ok"><Icon name="check" size={14} stroke={3} />On</span>
         {:else}<button type="button" class="btn sm primary press" onclick={() => openOS(p)}>Open {host.mac ? 'System Settings' : 'Settings'}</button>{/if}
       </div>
@@ -75,10 +75,10 @@
 
 <div class="group">
   {#if !pairedState.list}<div class="row"><span class="spin"></span></div>
-  {:else if !pairedState.list.length}<div class="row"><small>Nothing is paired yet. Pair a phone or PC above, then set what it may do here.</small></div>
+  {:else if !pairedState.list.length}<div class="row"><small>Nothing is paired yet. Pair a phone or PC, then choose what it can do here.</small></div>
   {:else if pairedState.list.length > 1}
     <div class="row every">
-      <span class="grow"><b>All devices</b><small>{everyLevel ? trustHint(everyLevel, host.here) : 'Devices differ. Pick a level to set it on every paired phone and PC.'}</small></span>
+      <span class="grow"><b>All devices</b><small>{everyLevel ? trustHint(everyLevel, host.here) : 'Your devices have different levels. Pick one to use it on all of them.'}</small></span>
       <div class="seg" role="group" aria-label="Set every permission of every device">
         {#each ['full', 'control', 'ask'] as const as l (l)}
           <button type="button" aria-pressed={everyLevel === l} disabled={allBusy} onclick={() => setEvery(l)}>{TRUST_TEXT[l][0]}</button>
@@ -105,7 +105,7 @@
                 <button type="button" aria-pressed={lv === l} onclick={() => { setTrust(p, l); done(); }}>{TRUST_TEXT[l][0]}</button>
               {/each}
             </div>
-            <small>{lv === 'custom' ? 'Custom: set per permission below. Pick a level to replace them all.' : trustHint(lv, host.here)}</small>
+            <small>{lv === 'custom' ? 'Custom: set for each permission below. Pick a level to replace them all.' : trustHint(lv, host.here)}</small>
           </div>
           <ul class="perms">
             {#each rows as r, k (r.name)}
@@ -126,7 +126,7 @@
     </div>
   {/each}
 </div>
-<p class="hint foot">Ask shows a prompt on {host.here} each time, with “Always allow”. Your own session here can always do everything.</p>
+<p class="hint foot">Ask shows a prompt on {host.here} each time, with “Always allow”. You can always do everything from this window.</p>
 
 <style>
   .row b, .pm b { font-weight: 500; display: block; }

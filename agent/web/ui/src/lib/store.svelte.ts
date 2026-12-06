@@ -13,6 +13,7 @@ import { host, session } from './session.svelte';
 import { onTimeEvent } from './timers.svelte'; // --- timers/focus/calendar (PROTOCOL 25) ---
 import { onLeftBehindEvent } from './leftbehind.svelte'; // PROTOCOL 32
 import { onLeaveEvent } from './leave.svelte'; // leave prep
+import { onPrivacyEvent } from './privacy.svelte'; // Privacy mode and Pause Orbit
 import { onVaultEvent } from './notes.svelte'; // Orbit Notes (docs/NOTES.md 3)
 import { loadAgentLink, onAgentEvent, onAgentLinkEvent, onSessionsEvent } from './agentmsg.svelte'; // agent messages (docs/NOTES.md 6), the agents' connection (PROTOCOL 40), live sessions (PROTOCOL 42)
 import type { Call, Device, Media, Scene } from './types';
@@ -69,6 +70,7 @@ function handle(type: string, ev: MessageEvent) {
   onLeftBehindEvent(type, data); // PROTOCOL 32
   onLeaveEvent(type, data); // leave prep
   onAgentLinkEvent(type, data); // Orbit's MCP server allowed / asking (PROTOCOL 40)
+  onPrivacyEvent(type, data); // Privacy mode and Pause Orbit
   if (type === 'hello' || type === 'devices') { conn.loaded = true; settleOverrides(); }
   if (r?.kind === 'action') onAction(r.action);
   if (r?.kind === 'call' && r.call.state === 'ended') endCall(r.call);
@@ -86,7 +88,7 @@ function open() {
     stopPolls();
     handle('hello', e as MessageEvent);
   });
-  for (const t of ['devices', 'action', 'call', 'calls', 'notify', 'config', 'timers', 'focus', 'calendar', 'left_behind', 'agentlink', 'vault', 'agentmsg', 'agentsessions']) s.addEventListener(t, (e) => handle(t, e as MessageEvent));
+  for (const t of ['devices', 'action', 'call', 'calls', 'notify', 'config', 'timers', 'focus', 'calendar', 'left_behind', 'agentlink', 'vault', 'agentmsg', 'agentsessions', 'privacy']) s.addEventListener(t, (e) => handle(t, e as MessageEvent));
   s.onerror = () => {
     if (es !== s) return;
     s.close();

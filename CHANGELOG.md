@@ -24,6 +24,20 @@ Settings → Notifications, and grant Accessibility again from Orbit (Open Setti
 
 ### Everywhere
 
+- **Privacy mode.** Turn it on from Settings → Privacy & security or a Home shortcut: phone notifications, texts,
+  codes and clipboard previews stop popping up on this PC and stay out of the dashboard until it's off. It turns on
+  by itself while you share your screen in Zoom, Teams, Meet and other apps, or with a device through Orbit; switch
+  that off if you'd rather not.
+- **Pause Orbit for 1, 6 or 8 hours.** Nothing pops up, rings or syncs, and your devices can't reach or control this
+  PC until it's back on.
+- **Admin mode for screen sharing (Windows).** Phones and PCs that view this screen can see and use admin prompts
+  and apps that run as administrator. Windows asks for permission once.
+- **Settings are easier to find your way around.** Grouped by what you want to do, with clearer wording; every
+  setting is still there and search finds it.
+- **A phone's screen on your PC stays connected.** Another adb on the PC (Android Studio, an older one on PATH, or
+  one in WSL) could restart adb and drop the phone right after it connected: "Connected" for a moment on the phone,
+  then an error here. Orbit now runs its own adb server, reconnects when the connection drops, and says what went
+  wrong when the phone's screen recorder fails.
 - A refused pairing (wrong or expired code, too many tries, a device id in use) is now logged on the PC with the
   reason.
 

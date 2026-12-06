@@ -102,7 +102,7 @@ describe('describePin', () => {
     expect(view('act:old:lock').sub).toBe('Old · not paired');
     expect(view('act:px:lock').disabled).toMatch(/can’t do/);
     expect(view('screen:self').disabled).toMatch(/can’t share/);
-    expect(view('screen:z1', ALL, { screen: false, loaded: true }).disabled).toMatch(/Labs/);
+    expect(view('screen:z1', ALL, { screen: false, loaded: true }).disabled).toMatch(/Screen sharing/);
     expect(view(appShortcut('gone', 'Mail'))).toMatchObject({ label: 'Mail on removed device' });
     expect(view('act:self:lock').offline).toBe(false); // this PC is never "offline"
   });

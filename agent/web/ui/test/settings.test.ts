@@ -22,7 +22,21 @@ describe('deep links', () => {
     for (const [to, cat] of [['pair', 'pair'], ['paired', 'paired'], ['perms', 'perms'], ['modules', 'modules'], ['lock', 'lock'],
       ['labs', 'labs'], ['island', 'island'], ['ha', 'integrations'], ['dev', 'integrations'],
       ['pc', 'general'], ['quick', 'general'], ['look', 'look'], ['sync', 'sync'], ['focus', 'focus'], ['clips', 'clips'],
-      ['shots', 'clips'], ['pcshots', 'clips'], ['conn', 'conn'], ['about', 'about']]) expect(catOf(to, win), to).toBe(cat);
+      ['shots', 'clips'], ['pcshots', 'clips'], ['conn', 'conn'], ['about', 'about'], ['notes', 'notes'], ['leave', 'leave'],
+      ['popups', 'modules'], ['popups-inorbit', 'modules'], ['popups-quiet', 'modules'], ['i-media', 'island'], ['i-meet', 'island'],
+      ['labs-iospush', 'labs'], ['m-calls', 'modules']]) expect(catOf(to, win), to).toBe(cat);
+  });
+  test('rows that moved still open where they live now', () => {
+    for (const [to, cat] of [['i-share', 'privacy'], ['n-dir', 'notes'], ['n-sync', 'notes'], ['n-ai', 'ai'], ['n-link', 'ai'], ['n-remote', 'ai'],
+      ['n-questions', 'ai'], ['n-gaming', 'ai'], ['n-muted', 'ai'], ['n-quiet', 'ai'], ['screen-view', 'screen']]) expect(catOf(to, win), to).toBe(cat);
+  });
+  test('the new rows', () => {
+    for (const [to, cat] of [['privacy', 'privacy'], ['privacy-mode', 'privacy'], ['privacy-auto', 'privacy'], ['pause', 'privacy'],
+      ['screen', 'screen'], ['screen-admin', 'screen'], ['ai', 'ai']]) expect(catOf(to, win), to).toBe(cat);
+  });
+  test('every row anchor is unique to one category', () => {
+    const by = new Map<string, string>();
+    for (const i of win) if (i.anchor) { expect(by.get(i.anchor) ?? i.cat, i.anchor).toBe(i.cat); by.set(i.anchor, i.cat); }
   });
   test('nothing for an unknown or empty link', () => {
     expect(catOf('', win)).toBe('');
@@ -35,6 +49,14 @@ describe('search', () => {
     expect(found('dark')).toEqual([['look', ['Theme']]]);
     expect(found('pin')).toEqual([['lock', ['Lock Orbit']]]);
     expect(found('mqtt')).toEqual([['integrations', ['Home Assistant']]]);
+    expect(found('zoom')).toEqual([['privacy', ['Turn on while I share my screen']]]);
+    expect(found('admin')).toEqual([['screen', ['Admin mode']]]);
+  });
+  test('Privacy mode, Pause Orbit and the island in screen shares', () => {
+    const anchors = (q: string) => searchSettings(q, win).flatMap((h) => h.items.map((i) => i.anchor));
+    expect(anchors('privacy mode')).toEqual(expect.arrayContaining(['privacy-mode']));
+    expect(anchors('pause orbit')).toEqual(['pause']);
+    expect(anchors('island screen share')).toEqual(['i-share']);
   });
   test('every word has to match the start of a word', () => {
     expect(found('scr rec')).toEqual([['perms', ['Permissions']]]);

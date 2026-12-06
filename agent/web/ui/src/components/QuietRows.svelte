@@ -36,7 +36,7 @@
   function setTimes() {
     const err = hoursError(from, to);
     if (err) { toast(err, { error: true }); from = q.from; to = q.to; return; }
-    if (from !== q.from || to !== q.to) put({ from, to }, `${what}: quiet from ${from} to ${to}`);
+    if (from !== q.from || to !== q.to) put({ from, to }, `${what}: quiet ${from}–${to}`);
   }
   const pause = (until: string) => put({ until }, `${what} paused until ${untilLabel(until, Date.now())}`);
 </script>
@@ -50,13 +50,13 @@
     </span>
   {/if}
   <button type="button" class="switch" role="switch" aria-checked={q.hours} aria-label={`${what}: quiet hours`} {disabled}
-    onclick={() => put({ hours: !q.hours }, q.hours ? `${what}: quiet hours off` : `${what}: quiet from ${q.from} to ${q.to}`)}></button>
+    onclick={() => put({ hours: !q.hours }, q.hours ? `${what}: quiet hours off` : `${what}: quiet ${q.from}–${q.to}`)}></button>
 </div>
 <div class="row qr" id={pauseId}><Icon name="pause" /><span class="grow">Pause<small aria-live="polite">{isPaused ? `Paused until ${untilLabel(q.until, now)}.` : pauseText}</small></span>
   <span class="acts">
     <button type="button" class="btn sm press" {disabled} onclick={() => pause(pauseHour(Date.now()))}>1 hour</button>
     <button type="button" class="btn sm press" {disabled} onclick={() => pause(pauseMorning(Date.now()))}>{morningLabel(now)}</button>
-    {#if isPaused}<button type="button" class="btn sm primary press" {disabled} onclick={() => put({ until: undefined }, `${what}: pause over`)}>Resume</button>{/if}
+    {#if isPaused}<button type="button" class="btn sm primary press" {disabled} onclick={() => put({ until: undefined }, `${what} resumed`)}>Resume</button>{/if}
   </span>
 </div>
 

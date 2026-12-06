@@ -279,6 +279,10 @@ func (s *Server) dev(perm string, h http.HandlerFunc) http.Handler {
 		if !ok || !s.labRoute(w, r) {
 			return
 		}
+		if !p.Local && s.paused() { // PROTOCOL 48: a paused Orbit takes nothing from other devices
+			s.refusePaused(w)
+			return
+		}
 		r = r.WithContext(auth.WithPeer(r.Context(), p))
 		if perm != "" && !s.permit(w, r, perm, "") {
 			return
@@ -292,6 +296,10 @@ func (s *Server) devSoft(perm string, h http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, ok := s.authenticate(w, r, false)
 		if !ok || !s.labRoute(w, r) {
+			return
+		}
+		if !p.Local && s.paused() { // PROTOCOL 48: a paused Orbit takes nothing from other devices
+			s.refusePaused(w)
 			return
 		}
 		if p.Can(perm) == auth.Deny {

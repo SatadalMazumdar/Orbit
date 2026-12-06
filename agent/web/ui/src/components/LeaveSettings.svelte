@@ -30,17 +30,17 @@
 {#if !draft}
   <p class="hint">Loading…</p>
 {:else}
-  <p class="hint lead">Say “I’m leaving in 30” and Orbit lists what to do before you go: devices low on battery and your own checklist. At the time, every device says “You are leaving”.</p>
+  <p class="hint lead">Tell Orbit you’re leaving, and it lists what to do first: devices to charge and your own checklist. When it’s time, every device reminds you.</p>
   <div class="group">
-    <div class="row"><Icon name="map_pin" /><span class="grow">Try it<small>Or type “leaving in 15” in quick search, from any app.</small></span>
+    <div class="row" id="s-leave-try"><Icon name="map_pin" /><span class="grow">Try it<small>Or type “leaving in 15” in quick search, from any app.</small></span>
       <button type="button" class="btn sm press" onclick={() => startLeave(0)}>Leaving now</button>
       <button type="button" class="btn sm press" onclick={() => startLeave(30)}>In 30 min</button>
     </div>
   </div>
 
-  <h3 class="label">Checklist</h3>
+  <h3 class="label" id="s-leave-list">Checklist</h3>
   <div class="group">
-    <div class="row"><Icon name="battery_low" /><span class="grow">Charge devices below<small>Phones, laptops and earbuds that aren't charging.</small></span>
+    <div class="row"><Icon name="battery_low" /><span class="grow">Remind me to charge below<small>Phones, laptops and earbuds that aren’t charging.</small></span>
       <select class="input sel" aria-label="Battery level" value={draft.battery} disabled={busy} onchange={(e) => save({ battery: Number((e.currentTarget as HTMLSelectElement).value) })}>
         {#each [20, 30, 40, 50, 60, 70, 80, 90, 100] as v (v)}<option value={v}>{v}%</option>{/each}
       </select>
@@ -52,14 +52,14 @@
     {/each}
     <form class="row" onsubmit={(e) => { e.preventDefault(); addItem(); }}>
       <Icon name="plus" />
-      <input class="input grow" placeholder="Add an item (Passport, water bottle…)" maxlength="80" bind:value={newItem} aria-label="New checklist item" />
+      <input class="input grow"  placeholder="Add an item, like passport or water bottle" maxlength="80" bind:value={newItem} aria-label="New checklist item" />
       <button type="submit" class="btn sm press" disabled={busy || !newItem.trim()}>Add</button>
     </form>
   </div>
 
-  <h3 class="label">From your calendar</h3>
+  <h3 class="label" id="s-leave-cal">From your calendar</h3>
   <div class="group">
-    <div class="row"><Icon name="calendar" /><span class="grow">Plan from calendar events<small>Events from your phone's calendar whose title has one of the words below.</small></span>
+    <div class="row"><Icon name="calendar" /><span class="grow">Plan from calendar events<small>Uses events on your phone’s calendar with one of the words below in the title.</small></span>
       <button type="button" class="switch" role="switch" aria-checked={!draft.off} aria-label="Plan from calendar events" disabled={busy} onclick={() => save({ off: !draft!.off })}></button>
     </div>
     {#if !draft.off}
@@ -68,7 +68,7 @@
           {#each [10, 15, 20, 30, 45, 60, 90, 120] as v (v)}<option value={v}>{v} min before</option>{/each}
         </select>
       </div>
-      <div class="row col"><span class="grow">Words that mean leaving<small>Comma separated, whole words: trip, flight, leave…</small></span>
+      <div class="row col"><span class="grow">Words that mean leaving<small>Whole words, separated by commas: trip, flight, leave…</small></span>
         <input class="input kw" bind:value={kw} aria-label="Words that mean leaving" onchange={() => save()} />
       </div>
     {/if}

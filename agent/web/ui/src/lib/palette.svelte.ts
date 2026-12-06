@@ -17,6 +17,8 @@ import { callAct, defaultPhone, devices, extra, loadDevices, media, mods, openLa
 import { rollForward, timerTitle } from './timers'; // --- timers/focus (PROTOCOL 25) ---
 import { startTimer, stopTimer, tf, toggleFocus } from './timers.svelte';
 import { cancelLeave, lv, startLeave } from './leave.svelte'; // leave prep
+import { loadPrivacy, pause, priv, resume, togglePrivacy } from './privacy.svelte'; // Privacy mode and Pause Orbit
+import { PAUSE_HOURS, hoursLabel, pausedText } from './privacy';
 import type { Device } from './types';
 import type { Sheet } from './ui.svelte';
 
@@ -38,6 +40,7 @@ export class PaletteState {
   constructor(h: PaletteHost, init = '') {
     this.h = h;
     this.q = init;
+    loadPrivacy(); // the Privacy mode and Pause commands (also in the quick launcher's own window)
     $effect(() => { void this.items.length; if (this.sel >= this.items.length) this.sel = Math.max(0, this.items.length - 1); });
     $effect(() => {
       // contacts come from the phone's cached list on the agent (debounced)
@@ -71,7 +74,7 @@ export class PaletteState {
       { label: 'Settings', icon: 'settings', words: 'settings preferences options config', run: () => open('settings') },
       { label: 'Paired devices & trust', icon: 'shield', words: 'trust paired unpair', run: () => open('settings', 'paired') },
       { label: 'Permissions', icon: 'shield', words: 'permissions allow ask deny access privacy accessibility screen recording', run: () => open('settings', 'perms') },
-      { label: 'Modules', icon: 'plug', words: 'modules calls notifications remote enable', run: () => open('settings', 'modules') },
+      { label: 'Calls and notifications settings', icon: 'bell', words: 'modules calls notifications remote enable pop ups', run: () => open('settings', 'modules') },
       { label: 'App lock', icon: 'lock', words: 'app lock pin hello touch id password', run: () => open('settings', 'lock') },
       { label: 'Edit shortcuts', icon: 'edit', words: 'shortcuts scenes quick buttons pin', run: () => open('shortcuts') },
       { label: 'Notes', icon: 'note', words: 'notes vault notebook obsidian markdown files share database databases inbox journal', run: () => open('notes') }, // docs/NOTES.md
@@ -82,6 +85,13 @@ export class PaletteState {
         { label: 'Mock: an agent calls about its question', icon: 'call', words: 'mock dev agent call escalate incoming', run: () => { post('/api/dev/agentmsg', { kind: 'call' }).catch(() => {}); } },
         { label: 'Mock: an agent makes a priority call', icon: 'alert', words: 'mock dev agent priority call emergency incoming', run: () => { post('/api/dev/agentmsg', { kind: 'priority' }).catch(() => {}); } },
         { label: 'Mock: an agent sends an alert', icon: 'bell', words: 'mock dev agent alert incoming', run: () => { post('/api/dev/agentmsg', { kind: 'alert' }).catch(() => {}); } },
+      ] : []),
+      // Privacy mode and Pause Orbit (lib/privacy.svelte.ts), where the agent has them
+      ...(priv.v ? [
+        { label: priv.v.on ? 'Turn off privacy mode' : 'Turn on privacy mode', icon: 'hide', words: 'privacy mode private hide notifications screen share sharing presenting', run: togglePrivacy },
+        ...(priv.v.paused
+          ? [{ label: `Resume Orbit · ${pausedText(priv.v)}`, icon: 'play', words: 'resume unpause pause orbit back on', run: resume }]
+          : PAUSE_HOURS.map((h) => ({ label: `Pause Orbit for ${hoursLabel(h)}`, icon: 'pause', words: `pause orbit off break stop ${h} hours hour`, run: () => pause(h) }))),
       ] : []),
       { label: 'Smart triggers', icon: 'sparkles', words: 'triggers rules automation automate when leave home battery bedtime', run: () => open('rules') }, // PROTOCOL 26
       { label: 'Refresh devices', icon: 'refresh', words: 'refresh reload rescan', run: () => loadDevices(true) },

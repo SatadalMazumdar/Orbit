@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script lang="ts">
   // Home header: this PC, how many devices are online, search, notifications, help (Quick start / What's new /
-  // Tour), settings.
+  // Tour), settings. Under it, a slim line while Orbit is paused (with Resume) or Privacy mode is on.
+  import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import Menu from './Menu.svelte';
   import { onlineCount } from '../lib/core';
@@ -10,6 +11,10 @@
   import { conn, devices, mods, selfId, unread } from '../lib/store.svelte';
   import { agents, waitingCount } from '../lib/agentmsg.svelte'; // docs/NOTES.md 6
   import { openGuide, openSheet, ui } from '../lib/ui.svelte';
+  import { clock, privacyLine } from '../lib/privacy';
+  import { loadPrivacy, priv, resume } from '../lib/privacy.svelte'; // Privacy mode and Pause Orbit
+
+  onMount(() => { loadPrivacy(); });
 
   const self = $derived(devices().find((d) => isSelf(d, selfId())));
   const n = $derived(onlineCount(devices(), selfId()));
@@ -54,6 +59,13 @@
   <button type="button" class="ib press" onclick={() => openSheet('settings')} aria-label="Settings" title="Settings"><Icon name="settings" /></button>
 </header>
 {#if help && helpBtn}<Menu anchor={helpBtn} items={helpItems} onclose={() => (help = false)} />{/if}
+{#if priv.v?.paused}
+  {@const until = clock(priv.v.pausedUntil)}
+  <p class="banner pz" role="status"><Icon name="pause" size={14} /><span class="grow">Orbit is paused{until ? ` until ${until}` : ''}</span>
+    <button type="button" class="link" disabled={priv.busy} onclick={resume}>Resume</button></p>
+{:else if priv.v?.on}
+  <button type="button" class="chip press" onclick={() => openSheet('settings', 'privacy')} title="Privacy mode settings"><Icon name="hide" size={13} />Privacy mode {privacyLine(priv.v).replace(/^On/, 'on')}</button>
+{/if}
 {#if conn.error && conn.mode !== 'stream'}
   <p class="banner" role="status"><Icon name="wifi_off" size={14} />{conn.error}</p>
 {/if}
@@ -74,5 +86,12 @@
   @keyframes pop { from { transform: scale(0); } }
   .cnt.wait { background: var(--warn); }
   .ask { color: var(--text); }
+  .pz { color: var(--text); background: var(--surface); }
+  .pz :global(.icon) { color: var(--muted); }
+  .grow { flex: 1; min-width: 0; }
+  .link { color: var(--live); font-weight: 500; }
+  .link:hover { text-decoration: underline; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; margin: 0 0 8px; border-radius: 999px; font-size: 12px; color: var(--muted); background: var(--surface); }
+  .chip:hover { color: var(--text); }
   .banner { display: flex; align-items: center; gap: 8px; padding: 8px 12px; margin-bottom: 8px; border-radius: 12px; font-size: 13px; color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--surface)); }
 </style>

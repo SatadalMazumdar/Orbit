@@ -57,7 +57,7 @@ export function quietPut(q: Quiet, now: number): Quiet {
   return paused(n, now) ? n : { hours: n.hours, from: n.from, to: n.to };
 }
 
-// ---- muted agents (Settings → Notes → For AI agents) ----
+// ---- muted agents (Settings → AI agents) ----
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 export const isMuted = (muted: string[], name: string) => muted.some((m) => same(m, name));

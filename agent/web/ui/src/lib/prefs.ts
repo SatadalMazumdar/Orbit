@@ -43,7 +43,8 @@ export function setPref(k: string, v: unknown) {
 // base64url of the app's UTF-8 name, <pkg> of the Android package name. Every id has one canonical spelling, so the same pin can't appear twice.
 // 'focus' toggles a focus session on every device (PROTOCOL 25.3; the island runs it by the same id).
 // 'leave' / 'leave:30': leaving now / in 30 min with the leave checklist (agent leave.go; the island runs the same ids).
-export const BUILTIN = ['find', 'lockall', 'clip', 'focus', 'leave', 'leave:30'] as const;
+// 'privacy' turns Privacy mode on or off on this PC (lib/privacy.svelte.ts; the island runs it by the same id).
+export const BUILTIN = ['find', 'lockall', 'clip', 'focus', 'leave', 'leave:30', 'privacy'] as const;
 export const SHORTCUTS_DEFAULT = ['find', 'lockall'];
 export const MAX_SHORTCUTS = 12;
 // One-tap device actions a shortcut can hold. keep_awake and ring toggle with the device's state.

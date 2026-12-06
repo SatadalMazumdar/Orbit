@@ -11,6 +11,7 @@ import { actState, byId, clipAll, conn, devices, extra, findPhone, lockAll, medi
 import { openSheet, toast } from './ui.svelte';
 import { tf, toggleFocus } from './timers.svelte'; // --- timers/focus (PROTOCOL 25) ---
 import { leaveNow, startLeave } from './leave.svelte'; // leave prep
+import { priv, togglePrivacy } from './privacy.svelte'; // Privacy mode
 import { codeProgress, runCode } from './devflow.svelte'; // --- wake to coding (PROTOCOL 28.4) ---
 import type { Device, Scene } from './types';
 import type { TargetMem } from '../screen/stream';
@@ -26,6 +27,7 @@ const BUILT: Record<string, { label: string; icon: string; run: () => unknown }>
   focus: { label: 'Focus', icon: 'moon', run: toggleFocus }, // --- timers/focus (PROTOCOL 25) ---
   leave: { label: 'Leaving now', icon: 'map_pin', run: leaveNow }, // leave prep
   'leave:30': { label: 'Leaving in 30', icon: 'map_pin', run: () => startLeave(30) },
+  privacy: { label: 'Privacy mode', icon: 'hide', run: togglePrivacy },
 };
 
 export const order = $state({ ids: normShortcuts(load(K.shortcuts, SHORTCUTS_DEFAULT)) });
@@ -41,6 +43,7 @@ const builtSub = (id: string, devs: Device[]) => {
   if (id === 'find') { const p = devs.find((d) => d.kind === 'phone' && !d.parentId && d.id === pref('phone', '')) || devs.find((d) => d.kind === 'phone' && !d.parentId); return p ? nameOf(p) : 'Pair a phone first'; }
   if (id === 'focus') return tf.focus.on ? 'On · tap to end' : '25 min Pomodoro'; // --- timers/focus (PROTOCOL 25) ---
   if (id === 'leave' || id === 'leave:30') return 'Checklist before you go';
+  if (id === 'privacy') return priv.v?.on ? 'On · tap to turn off' : 'Off';
   return id === 'lockall' ? 'Every PC' : 'To every device';
 };
 const sceneSub = (s: Scene, devs: Device[]) => {
@@ -125,7 +128,8 @@ export function setOrder(ids: string[]) {
   order.ids = normShortcuts(ids);
   save(K.shortcuts, order.ids);
 }
-export const builtins = () => BUILTIN.map((id) => ({ id, ...BUILT[id] }));
+// Privacy mode only where the agent has it (an older Orbit answers no /api/privacy).
+export const builtins = () => BUILTIN.filter((id) => id !== 'privacy' || !!priv.v).map((id) => ({ id, ...BUILT[id] }));
 export const isPinned = (id: string) => order.ids.includes(id);
 export function pin(id: string, label = '', quiet = false): boolean {
   if (order.ids.includes(id)) return true;
