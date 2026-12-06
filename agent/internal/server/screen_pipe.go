@@ -202,6 +202,7 @@ func (s *Server) applyInput(p *auth.Peer, tok string, raw []rawEvent) *apiError 
 	var monitor int
 	var area image.Rectangle
 	var window uint64
+	var admin bool
 	switch {
 	case aerr != nil:
 	case len(in) == 0:
@@ -211,7 +212,7 @@ func (s *Server) applyInput(p *auth.Peer, tok string, raw []rawEvent) *apiError 
 	case !ss.streaming:
 		aerr = &apiError{http.StatusConflict, "open the screen stream before sending input"}
 	default:
-		vc, monitor, area, window = ss.video, ss.monitor, ss.area, ss.window
+		vc, monitor, area, window, admin = ss.video, ss.monitor, ss.area, ss.window, ss.admin
 		ss.input.Store(time.Now().UnixNano()) // the tile stream leaves its idle rate
 	}
 	s.screenMu.Unlock()
@@ -240,7 +241,7 @@ func (s *Server) applyInput(p *auth.Peer, tok string, raw []rawEvent) *apiError 
 	if vs, ok := s.videoScreen(); ok && window != 0 && needsFront(evs) && !vs.IsFrontWindow(window) {
 		vs.FocusWindow(window)
 	}
-	if err := s.inject(m, evs); err != nil {
+	if err := s.inject(s.screenFor(admin), m, evs); err != nil {
 		if vc != nil && errors.Is(err, platform.ErrInputBlocked) {
 			vc.blocked.Store(time.Now().UnixNano())
 		}

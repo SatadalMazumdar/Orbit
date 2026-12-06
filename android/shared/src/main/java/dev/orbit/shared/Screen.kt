@@ -26,6 +26,8 @@ data class ScreenInfo(
     val windows: Boolean = false,
     /** The streamed input pipe (`?pipe=1`); this viewer posts batches either way. */
     val pipe: Boolean = false,
+    /** Admin mode is on and set up on the PC (PROTOCOL 48.4): control sessions can see and answer admin prompts. */
+    val admin: Boolean = false,
 ) {
     val h264: Boolean get() = Video.H264 in video
 }

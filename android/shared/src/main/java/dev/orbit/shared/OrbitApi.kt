@@ -300,6 +300,13 @@ class OrbitApi(
         }
 
     /**
+     * `POST /api/screen/admin/session?session=` (PROTOCOL 48.4): admin mode on or off for this control session. 409 =
+     * admin mode isn't set up (or is off) on the PC: it is turned on there once, in Orbit's settings.
+     */
+    suspend fun screenAdmin(session: String, on: Boolean): ApiResult<ScreenAdminState> =
+        call("POST", "/api/screen/admin/session?session=${queryEscape(session)}", encodeJson(ScreenAdminRequest(on)))
+
+    /**
      * [keepAlive]: the connection goes back to the pool afterwards — the viewer posts input and frame acks many times a
      * second, and a new TCP connection per batch would add a round trip to every ack (PROTOCOL 20.6 rate control).
      */
@@ -842,7 +849,17 @@ data class CallRequest(val number: String)
 data class ScreenSessionRequest(val monitor: Int, val control: Boolean)
 
 @Serializable
-data class ScreenSession(val session: String)
+data class ScreenSession(
+    val session: String,
+    /** The session sees and controls the PC as administrator (PROTOCOL 48.4); older PCs leave it out. */
+    val admin: Boolean = false,
+)
+
+@Serializable
+data class ScreenAdminRequest(val on: Boolean)
+
+@Serializable
+data class ScreenAdminState(val admin: Boolean = false)
 
 /** What the inbox poll tells the home PC about where the phone is (docs/PRESENCE.md). */
 data class InboxPresence(val wifiDbm: Int?, val ap: String?, val screenOn: Boolean) {

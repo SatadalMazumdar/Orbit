@@ -273,7 +273,11 @@ func (s *Server) recheck(g *platform.Grabber, m *platform.Monitor, scale float64
 	if aerr != nil || cur == *m {
 		return false, true
 	}
-	ng, err := s.opt.Screen.Open(cur, scale)
+	open := s.opt.Screen.Open
+	if ro, ok := (*g).(reopener); ok { // admin mode: through the helper again
+		open = ro.Reopen
+	}
+	ng, err := open(cur, scale)
 	if err != nil {
 		return false, false
 	}

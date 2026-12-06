@@ -26,6 +26,7 @@ import (
 	"orbit/internal/model"
 	"orbit/internal/platform"
 	"orbit/internal/registry"
+	"orbit/internal/screenhelper"
 	"orbit/internal/server"
 )
 
@@ -73,6 +74,9 @@ func run(args []string) int {
 	}
 	if len(args) > 0 && args[0] == "hook" { // an AI agent's hook (Claude Code, Codex): like mcp, before anything else (hook.go)
 		return runHook(args[1:])
+	}
+	if len(args) > 0 && args[0] == "screen-admin" { // the elevated screen helper: setup, the task, the helper (PROTOCOL 48.4)
+		return screenhelper.Main(args[1:])
 	}
 	if len(args) > 0 && args[0] == "agent-pair" { // pair this machine's agents with Orbit on a PC (remote.go, PROTOCOL 46)
 		return runAgentPair(args[1:])

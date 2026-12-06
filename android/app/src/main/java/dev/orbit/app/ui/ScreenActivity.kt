@@ -450,6 +450,9 @@ private fun ScreenRoot(
     var renewed by remember { mutableStateOf(false) }
     /** H.264 is out for this viewer: the PC has no encoder (409) or this phone can't decode it. MJPEG instead. */
     var noVideo by remember { mutableStateOf(false) }
+    /** Admin mode (PROTOCOL 48.4): the session sees and controls the PC as administrator (basic stream, no video). */
+    var admin by remember { mutableStateOf(false) }
+    var adminHelp by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
     var pickerNote by remember { mutableStateOf<String?>(null) }
     /** "Fit to phone": a shared window is resized to suit this screen (and again after rotating). */
@@ -476,7 +479,7 @@ private fun ScreenRoot(
         val s = api.screenSession(monitor.coerceAtLeast(0), control = true)
         if (s is ApiResult.Err && s.code == 0) r.client.renew(api) // Retry then goes over a fresh transport
         session = when (s) {
-            is ApiResult.Ok -> if (s.value.session.isNotBlank()) Session.Active(s.value.session) else Session.Denied("Bad reply from $name")
+            is ApiResult.Ok -> if (s.value.session.isNotBlank()) { admin = s.value.admin; Session.Active(s.value.session) } else Session.Denied("Bad reply from $name")
             is ApiResult.Err -> Session.Denied(when (s.code) {
                 403 -> "$name declined screen sharing"
                 401 -> "Not paired with $name. Pair it again in Settings."
@@ -501,7 +504,7 @@ private fun ScreenRoot(
 
     // H.264 (PROTOCOL 20.6) when the PC offers it, except after it failed here; the MJPEG stream otherwise. Video off
     // keeps the MJPEG keep-alive below. Never over Bluetooth: see [connect].
-    val useVideo = ready?.info?.h264 == true && !noVideo && !videoOff
+    val useVideo = ready?.info?.h264 == true && !noVideo && !videoOff && !admin
     val shownMonitor = if (useVideo && video.monitor >= 0) video.monitor else monitor.coerceAtLeast(0)
     sender?.monitor = shownMonitor
     val decoder = remember(useVideo) {
@@ -584,7 +587,7 @@ private fun ScreenRoot(
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val streaming = ready != null && active != null && lifecycle.isAtLeast(Lifecycle.State.STARTED)
     val streamQuality = if (videoOff) Screen.QUALITIES.first() else quality
-    LaunchedEffect(streaming, ready, active, if (decoder != null) null else streamQuality, videoOff, decoder) {
+    LaunchedEffect(streaming, ready, active, if (decoder != null) null else streamQuality, videoOff, decoder, admin) {
         frame = null
         streamError = null
         val r = ready ?: return@LaunchedEffect
@@ -706,7 +709,22 @@ private fun ScreenRoot(
                 subtitle = (if (videoOff) "Touchpad · video off" else "${if (touchMode) "Touch" else "Trackpad"} · ${if (decoder != null) preset.label else quality.label}") +
                     (if (windowShared) " · $name" else ""),
                 info = ready?.info, shownMonitor = shownMonitor, videoOff = videoOff, video = decoder != null, quality = quality,
-                preset = preset, stats = stats, canWindows = canWindows,
+                preset = preset, stats = stats, canWindows = canWindows, admin = admin,
+                onAdmin = adminToggle@{
+                    val r = ready ?: return@adminToggle
+                    val sid = active?.id ?: return@adminToggle
+                    if (!admin && !r.info.admin) { adminHelp = true; return@adminToggle }
+                    val on = !admin
+                    scope.launch {
+                        when (val res = r.client.api.screenAdmin(sid, on)) {
+                            is ApiResult.Ok -> {
+                                admin = res.value.admin
+                                note = if (admin) "Admin mode: you can see and answer admin prompts on $name" else "Admin mode off"
+                            }
+                            is ApiResult.Err -> if (res.code == 409) adminHelp = true else note = res.message
+                        }
+                    }
+                },
                 onBack = onBack, onOpenOrbit = onOpenOrbit, onVideoOff = { videoOff = !videoOff },
                 onMonitor = pickMonitor,
                 onQuality = { q -> qualityId = q.id; prefs.edit { putString(PREF_QUALITY, q.id) } },
@@ -759,6 +777,12 @@ private fun ScreenRoot(
             }
         }
         val r = ready
+        if (adminHelp && !pip) ConfirmDialog(
+            title = "Admin mode",
+            text = "Turn on Admin mode once in Orbit on $name (Settings → Screen sharing). Windows asks for permission there one time; " +
+                "after that you can switch it on here to see and answer admin prompts.",
+            confirm = "OK", onConfirm = { adminHelp = false }, onDismiss = { adminHelp = false }, danger = false, dismiss = "Close",
+        )
         if (picker && canWindows && active != null && !pip) {
             WindowPicker(
                 pc = name, note = pickerNote, monitors = r.info.monitors, shownMonitor = shownMonitor, window = video.window, fit = fitOn,
@@ -871,7 +895,7 @@ private suspend fun videoStream(
 @Composable
 private fun TopBar(
     title: String, subtitle: String, info: ScreenInfo?, shownMonitor: Int, videoOff: Boolean, video: Boolean, quality: ScreenQuality,
-    preset: VideoPreset, stats: Boolean, canWindows: Boolean,
+    preset: VideoPreset, stats: Boolean, canWindows: Boolean, admin: Boolean, onAdmin: () -> Unit,
     onBack: () -> Unit, onOpenOrbit: () -> Unit, onVideoOff: () -> Unit, onMonitor: (Int) -> Unit, onQuality: (ScreenQuality) -> Unit,
     onPreset: (VideoPreset) -> Unit, onStats: () -> Unit, onWindows: () -> Unit, onHelp: () -> Unit,
 ) {
@@ -904,6 +928,7 @@ private fun TopBar(
                     MenuItem(label, if (m.index == shownMonitor) R.drawable.ic_check else R.drawable.ic_pc) { menu = false; onMonitor(m.index) }
                 }
                 if (video) MenuItem("Stats", if (stats) R.drawable.ic_check else R.drawable.ic_other) { menu = false; onStats() }
+                if (info != null) MenuItem("Admin mode — admin apps and prompts", if (admin) R.drawable.ic_check else R.drawable.tour_shield) { menu = false; onAdmin() }
                 MenuItem("Open Orbit (the screen keeps going)", R.drawable.ic_orbit) { menu = false; onOpenOrbit() }
                 MenuItem("Gestures", R.drawable.ic_other) { menu = false; onHelp() }
             }

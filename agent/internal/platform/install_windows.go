@@ -404,6 +404,12 @@ func Uninstall(purge bool) error {
 		log.Printf("jump list: %v", err) // nothing left behind that matters
 	}
 	RemoveSendToLinks() // Explorer "Send to" entries (PROTOCOL 27.3)
+	// The admin screen helper's task and protected copy (PROTOCOL 48.4): one more UAC prompt when it was set up.
+	if err := UninstallScreenAdmin(); errors.Is(err, ErrScreenAdminDeclined) {
+		log.Printf("screen helper: UAC prompt declined, the task %q is left in place", screenAdminTask)
+	} else if err != nil {
+		errs = append(errs, fmt.Errorf("admin screen helper: %w", err))
+	}
 	for _, name := range []string{appName, lanFirewallRule} {
 		if firewallRuleNamed(name, "", 0) == ruleMissing {
 			continue

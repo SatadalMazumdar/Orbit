@@ -95,6 +95,7 @@ func (s *Server) screenInfo(w http.ResponseWriter, r *http.Request) {
 		Video    []string      `json:"video,omitempty"`
 		Windows  bool          `json:"windows,omitempty"`
 		Pipe     bool          `json:"pipe"`
+		Admin    bool          `json:"admin"` // control sessions start in admin mode and may switch it (PROTOCOL 48.4)
 	}{Monitors: []monitorJSON{}, Pipe: true}
 	if s.screenOn() == nil {
 		mons, err := s.opt.Screen.Monitors()
@@ -104,6 +105,7 @@ func (s *Server) screenInfo(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out.Enabled = true
+		out.Admin = s.adminReady()
 		_, out.Mic = s.virtualMic()
 		if _, ok := s.videoScreen(); ok {
 			out.Video, out.Windows = []string{"h264"}, true
@@ -222,6 +224,7 @@ type screenSess struct {
 	restore   func()             // puts a fitted window back
 	pipe      context.CancelFunc // ends the input pipe (screen_pipe.go)
 	pipeGen   int
+	admin     bool // admin mode (PROTOCOL 48.4): capture and input through the elevated screen helper
 }
 
 type screenState struct {
@@ -290,13 +293,20 @@ func (s *Server) screenSession(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, aerr.code, aerr.msg)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"session": tok, "monitor": m.Index, "control": in.Control})
+	admin := false
+	s.screenMu.Lock()
+	if ss, ok := s.ext().screen.byHash[auth.HashToken(tok)]; ok {
+		admin = ss.admin
+	}
+	s.screenMu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"session": tok, "monitor": m.Index, "control": in.Control, "admin": admin})
 }
 
 // startScreenSession registers a session for p (replacing p's previous one) and returns its token.
 func (s *Server) startScreenSession(p *auth.Peer, monitor int, control bool) (string, *apiError) {
 	tok := auth.NewToken()
-	ss := &screenSess{hash: auth.HashToken(tok), device: p.DeviceID, name: p.Name, local: p.Local, monitor: monitor, control: control}
+	admin := control && !p.Local && s.adminReady()
+	ss := &screenSess{hash: auth.HashToken(tok), device: p.DeviceID, name: p.Name, local: p.Local, monitor: monitor, control: control, admin: admin}
 	st := &s.ext().screen
 	s.screenMu.Lock()
 	if st.byHash == nil {
@@ -319,6 +329,10 @@ func (s *Server) startScreenSession(p *auth.Peer, monitor int, control bool) (st
 		what := "Can see this screen"
 		if control {
 			what = "Can see and control this screen"
+		}
+		if admin {
+			what += " as administrator"
+			logf("screen: admin session started (%s)", p.Name)
 		}
 		logf("screen: session started (control %v)", control)
 		s.notify(platform.Note{Security: true, Device: p.Name, Title: what, Text: "Click Stop on the banner at the top of the screen to end it."})
@@ -352,7 +366,7 @@ func (s *Server) dropSession(st *screenState, hash string) {
 	if len(ss.held) > 0 && !s.opt.Demo && !s.opt.DryRun {
 		// A viewer that vanished mid-shortcut must not leave Ctrl or Win stuck down.
 		keys := ss.held
-		go s.opt.Screen.Input(platform.Monitor{}, []platform.InputEvent{{Kind: "keyup", Keys: keys}})
+		go s.screenFor(ss.admin).Input(platform.Monitor{}, []platform.InputEvent{{Kind: "keyup", Keys: keys}})
 	}
 }
 
@@ -513,6 +527,10 @@ func (s *Server) screenStream(w http.ResponseWriter, r *http.Request) {
 	if aerr == nil && ss.streaming {
 		aerr = &apiError{http.StatusConflict, "this session is already streaming"}
 	}
+	if aerr == nil && video && ss.admin { // the helper captures frames, not video (PROTOCOL 48.4)
+		aerr = &apiError{http.StatusConflict, "admin mode streams the basic picture"}
+	}
+	admin := aerr == nil && ss.admin
 	var monitor int
 	var hash string
 	var input *atomic.Int64
@@ -562,7 +580,7 @@ func (s *Server) screenStream(w http.ResponseWriter, r *http.Request) {
 	// GDI objects stay with the thread that made them.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	g, err := s.opt.Screen.Open(m, scale)
+	g, err := s.screenFor(admin).Open(m, scale)
 	if err != nil {
 		e := execError(err)
 		writeErr(w, e.code, e.msg)
@@ -906,14 +924,14 @@ func pasteKeys(goos string) []platform.Key {
 
 // inject sends evs in order; a paste event puts its text on this PC's clipboard (without syncing it back out)
 // and presses Ctrl+V, so editors get the text in one piece instead of typed with auto-indent and auto-close.
-func (s *Server) inject(m platform.Monitor, evs []platform.InputEvent) error {
+func (s *Server) inject(scr Screen, m platform.Monitor, evs []platform.InputEvent) error {
 	start := 0
 	for i, e := range evs {
 		if e.Kind != "paste" {
 			continue
 		}
 		if i > start {
-			if err := s.opt.Screen.Input(m, evs[start:i]); err != nil {
+			if err := scr.Input(m, evs[start:i]); err != nil {
 				return err
 			}
 		}
@@ -922,12 +940,12 @@ func (s *Server) inject(m platform.Monitor, evs []platform.InputEvent) error {
 		if err := s.opt.Desktop.SetClipboard(e.Text); err != nil {
 			return fmt.Errorf("couldn't set the clipboard: %w", err)
 		}
-		if err := s.opt.Screen.Input(m, []platform.InputEvent{{Kind: "key", Keys: ctrlV}}); err != nil {
+		if err := scr.Input(m, []platform.InputEvent{{Kind: "key", Keys: ctrlV}}); err != nil {
 			return err
 		}
 	}
 	if start < len(evs) {
-		return s.opt.Screen.Input(m, evs[start:])
+		return scr.Input(m, evs[start:])
 	}
 	return nil
 }
