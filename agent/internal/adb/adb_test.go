@@ -323,3 +323,19 @@ func TestPushAndPackage(t *testing.T) {
 		t.Errorf("lastLine %q", l)
 	}
 }
+
+func TestLostCrashed(t *testing.T) {
+	for _, s := range []string{"* daemon not running; starting now at tcp:5037", "error: device '100.1.2.3:5555' not found", "error: device offline", "error: no devices/emulators found"} {
+		if !Lost(s) {
+			t.Errorf("Lost(%q) = false", s)
+		}
+	}
+	for _, s := range []string{"Segmentation fault", "/system/bin/sh: screenrecord: not found", ""} {
+		if Lost(s) {
+			t.Errorf("Lost(%q) = true", s)
+		}
+	}
+	if !Crashed("Segmentation fault ") || Crashed("Time limit must be between 1 and 180 seconds") {
+		t.Error("Crashed")
+	}
+}

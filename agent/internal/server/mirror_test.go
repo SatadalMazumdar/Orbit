@@ -191,6 +191,7 @@ func TestHelperFakeADB(t *testing.T) {
 		}
 	}
 	line := strings.Join(args, " ")
+	os.WriteFile(f.path("port"), []byte(os.Getenv("ANDROID_ADB_SERVER_PORT")), 0o600)
 	lf, _ := os.OpenFile(f.path("log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	fmt.Fprintln(lf, line)
 	lf.Close()
@@ -255,6 +256,13 @@ func TestHelperFakeADB(t *testing.T) {
 		os.WriteFile(filepath.Join(f.path("phone"), strings.TrimPrefix(args[4], adb.DownloadDir)), b, 0o600)
 		fmt.Println(args[3] + ": 1 file pushed, 0 skipped.")
 	case len(args) > 4 && args[2] == "exec-out" && args[3] == "screenrecord":
+		if _, err := os.Stat(f.path("drop")); err == nil { // another adb restarted the server: the phone is gone
+			os.Remove(f.path("drop"))
+			os.WriteFile(f.path("devices"), nil, 0o600)
+			fmt.Fprintln(os.Stderr, "* daemon not running; starting now at tcp:5037")
+			fmt.Fprintln(os.Stderr, "error: device '"+args[1]+"' not found")
+			os.Exit(1)
+		}
 		if slices.Contains(args, "--time-limit") {
 			if _, err := os.Stat(f.path("notl")); err == nil {
 				fmt.Println("Time limit must be between 1 and 180 seconds")
@@ -625,9 +633,38 @@ func TestMirrorFallbacks(t *testing.T) {
 		t.Errorf("input while view only: %d %s", w.Code, w.Body)
 	}
 	calls := f.calls()
-	first := slices.IndexFunc(calls, func(l string) bool { return strings.Contains(l, "screenrecord") })
+	first := slices.IndexFunc(calls, func(l string) bool { return strings.Contains(l, "exec-out screenrecord") })
 	if first < 0 || !strings.HasSuffix(calls[first], "--bit-rate 6000000 --time-limit 0 -") ||
 		!slices.Contains(calls, "-s 100.64.9.1:41237 exec-out screenrecord --output-format=h264 --bit-rate 6000000 -") {
 		t.Errorf("time limit retry: %q", calls)
+	}
+}
+
+// The phone's connection drops under a running mirror (another adb on the PC restarted the server): the stream
+// connects again and carries on instead of failing, on Orbit's own adb server port.
+func TestMirrorReconnectsAfterDrop(t *testing.T) {
+	shortMirrorTimes(t)
+	e := newEnv(t, nil)
+	e.phone(t, "android-1")
+	f := useFakeADB(t)
+	connectFake(t, e)
+	f.touch("drop")
+	code, recs, stop := openMirror(t, e, "")
+	defer stop()
+	if code != 200 {
+		t.Fatalf("stream: %d", code)
+	}
+	var infos []map[string]any
+	mirrorNext(t, recs, recConfig, &infos)
+	mirrorNext(t, recs, recFrame, &infos)
+	if slices.ContainsFunc(infos, func(m map[string]any) bool { return m["fatal"] == true }) {
+		t.Fatalf("fatal after a drop: %v", infos)
+	}
+	calls := f.calls()
+	if n := len(slices.DeleteFunc(slices.Clone(calls), func(l string) bool { return !strings.HasPrefix(l, "connect ") })); n < 2 {
+		t.Errorf("no reconnect: %q", calls)
+	}
+	if p := f.read("port"); p != strconv.Itoa(adb.ServerPort) {
+		t.Errorf("adb server port %q, want %d", p, adb.ServerPort)
 	}
 }

@@ -41,6 +41,8 @@ var (
 	mirrorInputWrite          = 3 * time.Second        // a write into the injector blocked this long: it's stuck
 	mirrorReconnect           = 6 * time.Second        // a remembered endpoint not in `adb devices`: one adb connect, this long
 	mirrorTick                = 250 * time.Millisecond // keep-alives and info records are looked at this often
+	mirrorLostTries           = 3                      // reconnects in a row after the phone's connection dropped mid-stream
+	adbPort                   = adb.ServerPort         // Orbit's own adb server (tests: 0, adb's default)
 )
 
 const (
@@ -91,7 +93,7 @@ type mirror struct {
 }
 
 func (s *Server) adbClient() adb.Client {
-	return adb.Client{Path: adbFinder().Find(s.cfg.Get().AdbPath), Exec: adbExec}
+	return adb.Client{Path: adbFinder().Find(s.cfg.Get().AdbPath), Exec: adbExec, Port: adbPort}
 }
 
 // adbVersion caches `adb version` per binary.
@@ -182,6 +184,13 @@ func (m *mirror) setInput(in io.WriteCloser, why string) {
 }
 
 var errNoInput = errors.New("no input")
+
+// inputIdle: no injector is attached (it ended or never started), so a new one may start.
+func (m *mirror) inputIdle() bool {
+	m.inMu.Lock()
+	defer m.inMu.Unlock()
+	return m.in == nil && m.inWhy != "starting"
+}
 
 // send writes injector lines; a write that blocks too long closes the pipe (the injector is stuck).
 func (m *mirror) send(lines []string) error {
@@ -912,10 +921,11 @@ func (r *mirrorRun) waitSize(ctx context.Context) bool {
 func (r *mirrorRun) run(ctx context.Context) {
 	now := time.Now()
 	r.t0, r.wrote, r.secAt = now, now, now
+	r.c.StopRecorder(ctx, r.m.serial) // one left over from a cut stream holds the phone's encoder
 	if !r.waitSize(ctx) {
 		return
 	}
-	timeLimit, noSize, fails := true, false, 0
+	timeLimit, noSize, fails, lost := true, false, 0, 0
 	for ctx.Err() == nil {
 		r.opts = adb.RecordOpts{Kbps: r.kbps, TimeLimit: timeLimit}
 		if !noSize {
@@ -927,8 +937,21 @@ func (r *mirrorRun) run(ctx context.Context) {
 		case end == recGone:
 			return
 		case end == recRestart || frames > 0:
-			fails = 0
+			fails, lost = 0, 0
 			continue
+		case adb.Lost(out): // the connection dropped (adb's server restarted, Wi-Fi blinked): connect again
+			if lost++; lost > mirrorLostTries {
+				r.fatal("Lost the connection to the phone. Check that Wireless debugging is still on, then reconnect.", out)
+				return
+			}
+			logf("mirror: the connection to the phone dropped (%s), reconnecting", firstText(out))
+			r.info(map[string]any{"error": "Reconnecting to the phone…"})
+			if !r.reconnect(ctx) {
+				return
+			}
+			continue
+		case adb.Crashed(out): // screenrecord crashed on the phone: clear any left over and try again (counts)
+			r.c.StopRecorder(ctx, r.m.serial)
 		case time.Since(start) < mirrorQuickExit && timeLimit: // older Androids: --time-limit must be 1–180
 			timeLimit = false
 			continue
@@ -937,18 +960,47 @@ func (r *mirrorRun) run(ctx context.Context) {
 			continue
 		}
 		if fails++; fails >= 3 {
-			msg := "the phone's screen recorder didn't start"
-			if l := firstText(out); l != "" {
-				msg += ": " + l
+			msg := "The phone’s screen recorder didn’t start."
+			if adb.Crashed(out) {
+				msg = "The phone’s screen recorder keeps crashing. Unlock the phone, close other screen recorders, then reconnect."
 			}
-			logf("mirror: %s", msg)
-			r.info(map[string]any{"error": msg, "fatal": true})
+			r.fatal(msg, out)
 			return
 		}
 		if !r.wait(ctx, mirrorRetryWait) {
 			return
 		}
 	}
+}
+
+// fatal ends the stream with msg (the viewer shows it with Reconnect); adb's own words go to the log.
+func (r *mirrorRun) fatal(msg, out string) {
+	if l := firstText(out); l != "" {
+		logf("mirror: %s (%s)", msg, l)
+	} else {
+		logf("mirror: %s", msg)
+	}
+	r.info(map[string]any{"error": msg, "fatal": true})
+}
+
+// reconnect waits a moment, connects to the phone again and restarts input if it went with the connection; false
+// when the viewer left.
+func (r *mirrorRun) reconnect(ctx context.Context) bool {
+	if !r.wait(ctx, mirrorRetryWait) {
+		return false
+	}
+	cctx, cancel := context.WithTimeout(ctx, mirrorReconnect)
+	err := r.c.Connect(cctx, r.m.serial)
+	cancel()
+	if err != nil {
+		logf("mirror: reconnecting: %v", err)
+		return ctx.Err() == nil
+	}
+	if !r.input && r.m.inputIdle() {
+		r.m.wg.Add(1)
+		go r.m.runInjector(r.c)
+	}
+	return ctx.Err() == nil
 }
 
 // record runs screenrecord once and streams what it sends: a config (from the SPS) before the first key frame,

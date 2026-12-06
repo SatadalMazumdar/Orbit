@@ -3,8 +3,12 @@
 // Package adb runs Google's Android Debug Bridge for "a phone's screen on a PC" (PROTOCOL 24). Orbit never ships
 // or downloads adb: it is found on this PC (config "adbPath", PATH, the standard SDK folders) and run only with the
 // fixed argument lists below — version, pair, connect, disconnect, devices -l, exec-out screenrecord, shell pm path,
-// the injector's app_process and push of one file into the phone's Download folder — never a shell string here and
-// never an arbitrary command there. Every host, port, pairing code, serial, APK path, local file and phone path is
+// the injector's app_process, pkill of a stuck screenrecord and push of one file into the phone's Download folder —
+// never a shell string here and never an arbitrary command there.
+//
+// Orbit runs its own adb server on ServerPort, not adb's shared 5037: any other adb on this PC (Android Studio, an
+// older platform-tools on PATH, or one inside WSL, which shares Windows' loopback) whose version differs kills the
+// server it finds on 5037 and starts its own, dropping the phone's wireless connection mid-stream. Every host, port, pairing code, serial, APK path, local file and phone path is
 // validated before it reaches an argument.
 package adb
 
@@ -39,6 +43,9 @@ var (
 )
 
 const maxOutput = 256 << 10
+
+// ServerPort is the port of Orbit's own adb server (ANDROID_ADB_SERVER_PORT).
+const ServerPort = 15037
 
 // ---- discovery ---------------------------------------------------------------------------------------------
 
@@ -225,6 +232,20 @@ type Exec func(ctx context.Context, name string, args ...string) *exec.Cmd
 type Client struct {
 	Path string
 	Exec Exec
+	Port int // adb server port (ANDROID_ADB_SERVER_PORT); 0 = adb's default
+}
+
+// cmd builds one adb command, pointed at the client's server port.
+func (c Client) cmd(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := c.Exec(ctx, c.Path, args...)
+	if c.Port > 0 {
+		env := cmd.Env
+		if env == nil {
+			env = os.Environ()
+		}
+		cmd.Env = append(env, "ANDROID_ADB_SERVER_PORT="+strconv.Itoa(c.Port))
+	}
+	return cmd
 }
 
 // ErrTimeout: adb didn't finish in time.
@@ -248,7 +269,7 @@ func (c Client) run(ctx context.Context, timeout time.Duration, args ...string) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := c.Exec(ctx, c.Path, args...)
+	cmd := c.cmd(ctx, args...)
 	var out capWriter
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()
@@ -441,7 +462,36 @@ func (c Client) ScreenRecord(ctx context.Context, serial string, o RecordOpts) (
 	if c.Path == "" || c.Exec == nil {
 		return nil, errors.New("adb isn't on this PC")
 	}
-	return c.Exec(ctx, c.Path, args...), nil
+	return c.cmd(ctx, args...), nil
+}
+
+// StopRecorder runs `adb -s <serial> shell pkill screenrecord`: a screenrecord left running on the phone after its
+// stream was cut (it keeps the encoder) makes the next one fail. Errors are ignored; there may be none running.
+func (c Client) StopRecorder(ctx context.Context, serial string) {
+	if ValidSerial(serial) {
+		c.run(ctx, timeoutQuick, "-s", serial, "shell", "pkill", "screenrecord")
+	}
+}
+
+// Lost reports adb output that means the connection to the phone dropped (not that the command failed on it):
+// adb's server was restarted, or the phone isn't connected any more.
+func Lost(out string) bool {
+	l := strings.ToLower(out)
+	if strings.Contains(l, "device '") && strings.Contains(l, "not found") {
+		return true
+	}
+	for _, s := range []string{"daemon not running", "no devices/emulators", "device offline", "protocol fault", "cannot connect to daemon"} {
+		if strings.Contains(l, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// Crashed reports screenrecord output that means it crashed on the phone.
+func Crashed(out string) bool {
+	l := strings.ToLower(out)
+	return strings.Contains(l, "segmentation fault") || strings.Contains(l, "aborted") || strings.Contains(l, "sigsegv")
 }
 
 // ErrNotInstalled: Orbit isn't installed on the phone (input needs its injector).
@@ -500,7 +550,7 @@ func (c Client) Injector(ctx context.Context, serial, apk string) (*exec.Cmd, er
 	if c.Path == "" || c.Exec == nil {
 		return nil, errors.New("adb isn't on this PC")
 	}
-	return c.Exec(ctx, c.Path, args...), nil
+	return c.cmd(ctx, args...), nil
 }
 
 // ---- files onto the phone: push ------------------------------------------------------------------------------
